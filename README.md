@@ -1,0 +1,70 @@
+# KirraRescue — bootable live rescue ISO
+
+**Boot from USB, rescue the disk. No subscription, no limitations.**
+
+KirraRescue is the bootable live ISO companion to
+[KirraDisk](https://github.com/KirraSyncAU/KirraDisk), part of
+[KirraSyncAU](https://github.com/KirraSyncAU). One engine, two delivery
+forms: KirraDisk is the installed app (also bundled in KirraNAS OS),
+KirraRescue is the standalone rescue USB/ISO you boot when a machine will
+not start or a disk is failing.
+
+> **Status: planning / Phase 4 of the KirraDisk roadmap.** The KirraDisk
+> engine comes first (health, imaging and clone shipped in KirraDisk
+> v0.2.0); this repo will package it in rescue mode. No ISO is published
+> yet — nothing here is ready to download.
+
+## What it will do
+
+- Boot **BIOS + UEFI**, on **64-bit (amd64, full)** and **32-bit (i386,
+  limited mode with warning/disclaimer)** hardware.
+- Run from RAM/USB, **never auto-mount disks**, and open the KirraDisk
+  graphical UI locally or over the LAN.
+- **Disk health** — Good / Caution / Bad verdict with plain-English
+  reasons, SMART/NVMe detail, temperature, power-on hours, self-tests,
+  read-only surface scan with a visual sector map.
+- **Imaging, cloning and restore** — whole-disk/partition capture,
+  failing-disk rescue mode (readable areas first, resume, bad-area
+  report), compression, checksums, verify, browse/extract, restore and
+  disk-to-disk clone.
+- **Partition studio** — create/delete/format/label, resize/move,
+  split/merge, MBR ↔ GPT conversion with preflight, partition-table
+  backup/restore, filesystem check/repair.
+- **Boot repair** — detect BIOS/UEFI and EFI System Partition, repair
+  GRUB/EFI/MBR boot, fix fstab UUIDs, back up boot sectors first.
+- **Data recovery** — deleted-file and lost-partition recovery, file
+  carving with preview. Golden rule: **image first, recover from the
+  image, never write recovered files back to the source disk.**
+- **Forensics mode** (later, explicit) — write-block acquisition,
+  hashes, chain-of-custody log, signed reports. Use only on devices you
+  own or are authorised to examine.
+
+## Safety first
+
+- Read-only by default; every destructive job shows source and
+  destination identity (model + serial + size) and needs typed
+  confirmation.
+- Refuses source = destination, the live rescue USB itself, and mounted
+  pool members.
+- Software cannot physically repair bad sectors. KirraRescue maps them,
+  rescues readable data first, and recommends replacement when errors
+  grow — it never promises repair.
+- Encrypted volumes open only with the owner's key/password/recovery
+  key. No password bypass.
+
+## Roadmap
+
+See [docs/PLAN.md](docs/PLAN.md) for the phased plan shared with
+KirraDisk.
+
+## About KirraSyncAU
+
+KirraSyncAU builds open, secure, subscription-free software. KirraRescue
+is led by founder **Rasel Mahmud** — concept, product vision and project
+management — with development executed by **Ashi and Arizrah** as part of
+the KirraSyncAU team.
+
+Licence: MIT (see [LICENSE](LICENSE)). Upstream open-source tools are
+credited and used unmodified where possible; they remain under their own
+licences. Copyright contact: **KirraSyncAU@gmail.com**
+(see [COPYRIGHT.md](COPYRIGHT.md)).
