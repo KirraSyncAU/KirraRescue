@@ -5,7 +5,7 @@
 ; recovery.py + windows_engine.py native disk engine, admin elevation)
 ; bundled, or connect to KirraNAS/Rescue server from tray menu.
 #define MyAppName "KirraRescue"
-#define MyAppVersion "0.6.9"
+#define MyAppVersion "0.6.11"
 #define MyAppPublisher "KirraSyncAU"
 
 [Setup]
@@ -44,6 +44,7 @@ Source: "..\..\preinstall_drivers.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\preinstall_kirraapps.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\preinstall_essential8.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\preinstall_kirrasecure.py"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\oem_builder.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\postinstall.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\image_restore.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\browse_sources.py"; DestDir: "{app}"; Flags: ignoreversion

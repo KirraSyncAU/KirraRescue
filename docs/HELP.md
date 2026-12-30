@@ -361,3 +361,9 @@ backdoor, no default password.** Full guide:
 Header **▦ View** switches every section between card view
 (default — the Deploy Customize style) and compact list view.
 Your choice is remembered on this browser.
+
+- **Portable = no login:** portable ZIP opens straight in (no username/password/setup), local-only 127.0.0.1, data beside folder. Optional **Settings → Portable lock** requires login. Installed/NAS keeps own login + KirraNAS SSO.
+
+## OEM Builder tab (0.6.11)
+
+**🏭 OEM Builder** builds your custom OEM Windows ISO inside KirraRescue — portable EXE (Administrator, no login) or installed/NAS. Save/load profiles (passwords/hashes/tokens/product keys are never stored), browse/drag-drop your own official Windows ISO, inspect and pick the edition, tick Debloat/Privacy/Optimize/Customize/Wallpaper-Lock-Logon/Region/Accounts/Apps/Drivers/Branding (KirraSyncAU defaults)/Essential Eight/KirraSecure, choose export destination, **Preview OEM build plan**, then **Build OEM ISO** with progress/log/SHA256. Built images are listed for download. Windows is never bundled or redistributed. Only KirraRescue is portable; KirraDeploy stays installed on a PC/server/NAS to store images in its Image Library and deploy them (PXE) — add the built ISO there to deploy many machines.

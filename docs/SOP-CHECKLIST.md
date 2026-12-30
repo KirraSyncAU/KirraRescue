@@ -57,3 +57,7 @@ before reporting ready. Screenshot each main tab into
 - [x] Card/list view toggle in header — ▦ Cards default
       (Deploy Customize style), ☰ List compact, persisted
       per browser; every card section follows it
+
+- **Portable = no login:** portable ZIP opens straight in (no username/password/setup), local-only 127.0.0.1, data beside folder. Optional **Settings → Portable lock** requires login. Installed/NAS keeps own login + KirraNAS SSO.
+
+- [x] OEM Builder tab + portable EXE admin/no-login; Deploy installed-only note (0.6.11)

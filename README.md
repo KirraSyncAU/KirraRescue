@@ -161,3 +161,5 @@ KirraNAS admin SSO reset, console/SSH reset, one-use reset file on
 USB/share, first-setup only from console. No backdoor/default
 password. Guide: [docs/ACCOUNT-RECOVERY.md](docs/ACCOUNT-RECOVERY.md)
 · Help: [docs/HELP.md](docs/HELP.md)
+
+- **Portable = no login:** portable ZIP opens straight in (no username/password/setup), local-only 127.0.0.1, data beside folder. Optional **Settings → Portable lock** requires login. Installed/NAS keeps own login + KirraNAS SSO.

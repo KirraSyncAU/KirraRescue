@@ -2,7 +2,7 @@
 <!-- KirraRescue Desktop MSI (WiX 5). Build: Build-All.cmd
      User download is Setup EXE / MSI / Portable ZIP, never a build kit. -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="KirraRescue" Manufacturer="KirraSyncAU" Version="0.6.9"
+  <Package Name="KirraRescue" Manufacturer="KirraSyncAU" Version="0.6.11"
            UpgradeCode="7c4e2a91-3b6d-4f08-9e51-2a91c4e73b6e" Scope="perMachine">
     <MajorUpgrade DowngradeErrorMessage="A newer KirraRescue is already installed." />
     <MediaTemplate EmbedCab="yes" />
@@ -45,6 +45,9 @@
         </Component>
         <Component Id="TrayFiles12" Guid="318b2ca7-7c68-59f9-aa13-a019fa46a4d2">
           <File Source="..\..\preinstall_kirrasecure.py" />
+        </Component>
+        <Component Id="TrayFiles21" Guid="4ba74751-0f33-50ee-8cf9-28ea7294ecba">
+          <File Source="..\..\oem_builder.py" />
         </Component>
         <Component Id="TrayFiles20" Guid="3f8a1c52-9d47-4b6e-a021-7e5c9d84f610">
           <File Source="..\..\postinstall.py" />
@@ -98,7 +101,7 @@
         <RemoveFolder Id="RemoveMenuDir" On="uninstall" /><RegistryValue Root="HKCU" Key="Software\KirraSyncAU\KirraRescue" Name="installed" Type="integer" Value="1" KeyPath="yes" />
       </Component></Directory></StandardDirectory>
     <Feature Id="Main" Title="KirraRescue" Level="1">
-      <ComponentRef Id="TrayFiles" /><ComponentRef Id="TrayFiles19" /><ComponentRef Id="TrayFiles20" /><ComponentRef Id="TrayFiles18" /><ComponentRef Id="TrayFiles17" /><ComponentRef Id="TrayFiles16" /><ComponentRef Id="TrayFiles15" /><ComponentRef Id="TrayFiles14" /><ComponentRef Id="TrayFiles13" /><ComponentRef Id="TrayFiles12" /><ComponentRef Id="TrayFiles11" /><ComponentRef Id="TrayFiles10" /><ComponentRef Id="TrayFiles9" /><ComponentRef Id="TrayFiles8" /><ComponentRef Id="TrayFiles7" /><ComponentRef Id="TrayFiles6" /><ComponentRef Id="TrayFiles5" /><ComponentRef Id="TrayFiles4" /><ComponentRef Id="TrayFiles3" /><ComponentRef Id="TrayFiles2" /><ComponentRef Id="AssetFiles" /><ComponentRef Id="AssetFiles2" />
+      <ComponentRef Id="TrayFiles" /><ComponentRef Id="TrayFiles19" /><ComponentRef Id="TrayFiles20" /><ComponentRef Id="TrayFiles21" /><ComponentRef Id="TrayFiles18" /><ComponentRef Id="TrayFiles17" /><ComponentRef Id="TrayFiles16" /><ComponentRef Id="TrayFiles15" /><ComponentRef Id="TrayFiles14" /><ComponentRef Id="TrayFiles13" /><ComponentRef Id="TrayFiles12" /><ComponentRef Id="TrayFiles11" /><ComponentRef Id="TrayFiles10" /><ComponentRef Id="TrayFiles9" /><ComponentRef Id="TrayFiles8" /><ComponentRef Id="TrayFiles7" /><ComponentRef Id="TrayFiles6" /><ComponentRef Id="TrayFiles5" /><ComponentRef Id="TrayFiles4" /><ComponentRef Id="TrayFiles3" /><ComponentRef Id="TrayFiles2" /><ComponentRef Id="AssetFiles" /><ComponentRef Id="AssetFiles2" />
       <ComponentRef Id="DataFolder" /><ComponentRef Id="TrayAutostart" /><ComponentRef Id="MenuShortcut" />
     </Feature>
   </Package>

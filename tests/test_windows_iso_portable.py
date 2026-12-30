@@ -214,8 +214,8 @@ class PortableTests(unittest.TestCase):
 
     def test_build_scripts_portable(self):
         build_all = (ROOT / "desktop/windows-installer/Build-All.cmd").read_text()
-        for needle in ("Build-Portable.ps1", "KirraRescue-Portable-0.6.9.zip",
-                       "KirraRescue-Setup-0.6.9.exe", "KirraRescue-0.6.9.msi",
+        for needle in ("Build-Portable.ps1", "KirraRescue-Portable-0.6.11.zip",
+                       "KirraRescue-Setup-0.6.11.exe", "KirraRescue-0.6.11.msi",
                        "winget", "bootstrap_winget"):
             self.assertIn(needle, build_all)
         ps1 = (ROOT / "desktop/windows-installer/Build-Portable.ps1").read_text()
@@ -233,8 +233,8 @@ class PortableTests(unittest.TestCase):
         for needle in ("[switch]$Portable", "admin - raw disks", "Find-Python",
                        "Python 3.12 not found"):
             self.assertIn(needle, tray)
-        self.assertEqual(app.VERSION, "0.6.9")
-        self.assertEqual((ROOT / "VERSION").read_text().strip(), "0.6.9")
+        self.assertEqual(app.VERSION, "0.6.11")
+        self.assertEqual((ROOT / "VERSION").read_text().strip(), "0.6.11")
 
 class UiMarkerTests(unittest.TestCase):
     def test_preinstall_iso_debloat_customize_markers(self):

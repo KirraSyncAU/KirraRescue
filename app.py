@@ -13,7 +13,7 @@ import subprocess, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
 
-VERSION = "0.6.10"
+VERSION = "0.6.11"
 PORT = 8772
 
 # Portable mode (Rasel 31 Dec 2026): portable = NO login, local-only.
@@ -21,10 +21,17 @@ PORT = 8772
 # (config portable_lock / env KIRRARESCUE_PORTABLE_LOCK=1) restores login even
 # portable. No-login only ever for loopback clients on a loopback bind.
 APP_DIR = pathlib.Path(__file__).resolve().parent
+# PyInstaller portable EXE: data beside the .exe, never in _MEIPASS temp.
+import sys as _sys
+_EXE_DIR = (pathlib.Path(_sys.executable).resolve().parent
+            if getattr(_sys, "frozen", False) else APP_DIR)
+if getattr(_sys, "frozen", False):
+    PORTABLE_FLAG_FROZEN = True
 PORTABLE = (os.environ.get("KIRRARESCUE_PORTABLE") == "1"
             or os.environ.get("KIRRA_PORTABLE") == "1"
             or "--portable" in __import__("sys").argv
-            or (APP_DIR / "portable.flag").exists())
+            or (APP_DIR / "portable.flag").exists()
+            or getattr(__import__("sys"), "frozen", False))
 def portable_lock():
     return bool(PORTABLE and (os.environ.get("KIRRARESCUE_PORTABLE_LOCK") == "1"
                 or os.environ.get("KIRRA_PORTABLE_LOCK") == "1"
@@ -35,7 +42,7 @@ def _loopback(addr):
     return str(addr) in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 _DEFAULT_DATA = (pathlib.Path(os.environ.get("ProgramData", "C:\\ProgramData")) / "KirraRescue"
                  if os.name == "nt" else pathlib.Path("/srv/kirra-apps/kirrarescue"))
-DATA = pathlib.Path(os.environ.get("KIRRARESCUE_DATA") or (str(APP_DIR / "data") if PORTABLE else str(_DEFAULT_DATA)))
+DATA = pathlib.Path(os.environ.get("KIRRARESCUE_DATA") or (str(_EXE_DIR / "data") if PORTABLE else str(_DEFAULT_DATA)))
 try:
     DATA.mkdir(parents=True, exist_ok=True)
 except OSError:
@@ -83,6 +90,10 @@ try:
     import windows_iso as _wiso
 except Exception:
     _wiso = None
+try:
+    import oem_builder as _oem
+except Exception:
+    _oem = None
 try:
     import portable_package as _portable
 except Exception:
@@ -704,7 +715,7 @@ function setTheme(t){document.documentElement.dataset.theme=t;try{localStorage.s
 function setView(v){v=(v=='list')?'list':'cards';document.body.dataset.view=v;try{localStorage.setItem('kirra-view',v)}catch(e){}const s=document.getElementById('viewsel');if(s)s.value=v}
 try{setView(localStorage.getItem('kirra-view')||'cards')}catch(e){setView('cards')}
 setTheme(document.documentElement.dataset.theme||'kirra');
-const TABS=[['dashboard','Dashboard'],['disks','Disks & Health'],['storage','Storage Pools'],['browse','Browse & Extract'],['recovery','Data Recovery'],['image','Image & Clone'],['windows','Windows Tools'],['bootusb','Boot USB'],['preinstall','Pre-Install'],['postinstall','⭐ Post-Install'],['logs','Log Viewer'],['integrations','Integrations'],['agent','⭐ Agent Actions'],['help','Help ?'],['settings','Settings']];
+const TABS=[['dashboard','Dashboard'],['disks','Disks & Health'],['storage','Storage Pools'],['browse','Browse & Extract'],['recovery','Data Recovery'],['image','Image & Clone'],['windows','Windows Tools'],['bootusb','Boot USB'],['preinstall','Pre-Install'],['oem','🏭 OEM Builder'],['postinstall','⭐ Post-Install'],['logs','Log Viewer'],['integrations','Integrations'],['agent','⭐ Agent Actions'],['help','Help ?'],['settings','Settings']];
 let cur='dashboard',DISKS=[],EXPERT=false,DISKSIG='',SEL='',LISTVIEW=false,QUEUE=[];
 const WHERE='Disks shown are attached to the machine running the KirraRescue service: NAS-attached disks when connected to a KirraNAS/Rescue server, this computer internal + USB disks in local tray mode. Plug in a USB disk and it appears here automatically.';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -726,10 +737,11 @@ image:[['⭐ Restore from image','sec-restore'],['Image a disk','sec-image'],['C
 windows:[['⭐ Windows Tools','sec-windows'],['🪟 Customisation','sec-win-customize'],['⭐ Debloat','sec-win-debloat'],['Privacy/AI','sec-win-privacy'],['Optimize','sec-win-optimize'],['Customize Theme/Taskbar/Wallpaper','sec-win-appearance'],['🖼 Wallpaper/Lock/Logon','sec-win-images'],['Region/Locale','sec-win-region'],['Accounts/OOBE','sec-win-accounts'],['Apps/WinGet','sec-win-apps'],['🧩 Drivers','sec-win-drivers'],['Branding','sec-win-branding'],['🛡 Essential Eight','sec-win-essential8'],['🧱 KirraSecure Firewall','sec-win-kirrasecure']],
 bootusb:[['⭐ 1 Detect USB','boot-step1'],['2 Select USB','boot-step2'],['3 Create KirraBoot','boot-step3'],['4 Add ISO','boot-step4'],['5 Boot menu','boot-step5']],
 preinstall:[['⭐ Pre-Install Checklist','sec-pre'],['Computer name','sec-pre'],['⭐ Debloat','sec-pre-debloat'],['Privacy/AI','sec-pre-privacy'],['Optimize','sec-pre-optimize'],['Customize Theme/Taskbar/Wallpaper','sec-pre-appearance'],['🖼 Wallpaper/Lock/Logon','sec-pre-images'],['Region/Locale','sec-pre-region'],['Accounts/OOBE','sec-pre-accounts'],['Intune hash','sec-pre-intune'],['Apps/WinGet','sec-pre-apps'],['🧩 Drivers','sec-pre-drivers'],['Branding','sec-pre-branding'],['🛡 Essential Eight','sec-pre-essential8'],['🧱 KirraSecure Firewall','sec-pre-kirrasecure'],['💿 Windows ISO Browse','sec-pre-iso'],['📤 Export destination','sec-pre-export'],['🛡 Create custom ISO','sec-pre-custom-iso'],['Summary','sec-pre-summary']],
+oem:[['⭐ OEM Builder','sec-oem'],['💿 Windows ISO + edition','sec-oem-iso'],['⭐ Debloat','sec-oem-debloat'],['Privacy/AI','sec-oem-privacy'],['Optimize','sec-oem-optimize'],['Customize','sec-oem-appearance'],['🖼 Wallpaper/Lock/Logon','sec-oem-images'],['Region/Locale','sec-oem-region'],['Accounts/OOBE','sec-oem-accounts'],['Apps/WinGet','sec-oem-apps'],['🧩 Drivers','sec-oem-drivers'],['Branding','sec-oem-branding'],['🛡 Essential Eight','sec-oem-essential8'],['🧱 KirraSecure','sec-oem-kirrasecure'],['📤 Export','sec-oem-export'],['🏭 Build OEM ISO','sec-oem-build'],['💿 Built images','sec-oem-outputs']],
 postinstall:[['⭐ Post-Install portable','sec-post'],['⭐ Debloat / Customise','sec-post-apply'],['⬇ Install allowed apps','sec-post-install'],['🩹 Patch applications','sec-post-patch'],['🗑 Uninstall apps','sec-post-uninstall'],['🔑 Intune enrol/hash','sec-post-intune'],['📡 KirraWatch policy','sec-post-watch'],['▶ Apply / progress','sec-post-run']],
 logs:[['⭐ Log Viewer','sec-logs'],['Errors','sec-logs']],integrations:[['⭐ Integrations','sec-int'],['Agent token','sec-int'],['Downloads','dl']],
 agent:[['⭐ Agent Actions','sec-agent']],help:[['⭐ Help','sec-help'],['About','sec-help']],settings:[['⭐ Settings','sec-set'],['ACL','sec-set'],['🔑 Account security','sec-account']]};
-const RAIL_TABS=['dashboard','disks','storage','browse','recovery','image','windows','bootusb','preinstall'];
+const RAIL_TABS=['dashboard','disks','storage','browse','recovery','image','windows','bootusb','preinstall','oem'];
 function tabs(){$('#topmenu').innerHTML=TABS.map(t=>`<button class="${cur==t[0]?'on':''}" onclick="show('${t[0]}')">${t[1]}</button>`).join('');
  const label=(TABS.find(t=>t[0]==cur)||[])[1]||cur;
  $('#submenu').innerHTML=`<div class=subhead>${label}</div>`+(SUB[cur]||[]).map(x=>`<button class="${x[0].startsWith('⭐')?'star':''}" onclick="goSec('${x[1]}')">${x[0]}</button>`).join('');
@@ -1072,6 +1084,58 @@ async function showInner(t){const m=$('#main');
   dz.ondrop=e=>{e.preventDefault();dz.style.background='';isoUpload(e.dataTransfer.files)};
   $('#pisofile').onchange=e=>isoUpload(e.target.files);
   isoBrowse('','iso')}
+
+ if(t=='oem'){const c=await api('/api/preinstall');PRECAT=c;const ov=await api('/api/oem');const d=c.device;
+  const tools=c.iso?c.iso.tools:{tools:[],message:''};
+  m.innerHTML=`${guide('🏭 OEM Builder — build your own custom OEM Windows ISO here in KirraRescue (portable EXE admin, no login; or installed/NAS). Same customisation parity as KirraDeploy OEM Builder. KirraDeploy itself stays installed on a PC/server/NAS: it stores images and deploys them (Image Library/PXE) — build here, then add the ISO to KirraDeploy to deploy many machines.')}
+  <div class=card id=sec-oem><h2>⭐ OEM Builder — profile</h2>
+  <p class=muted>${esc(ov.deploy_note||'')} ${esc(ov.never_bundled||'')}</p>
+  <label>Profile name <input id=oprofile value="My OEM build" size=28></label>
+  <button class=btn onclick="oemProfileSave()">💾 Save profile</button>
+  <select id=oprofiles>${(ov.profiles||[]).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}${x.edition?' · '+esc(x.edition):''}</option>`).join('')||'<option value="">No saved profiles yet</option>'}</select>
+  <button class=btn onclick="oemProfileLoad()">📂 Load</button><button class=btn onclick="oemProfileDelete()">🗑 Delete</button>
+  <p class=muted>Profiles store choices only — never password, hardware hash, token or product key.</p>
+  <h3>Device / naming</h3><input id=om value="${esc(d.manufacturer)}" placeholder=Manufacturer><input id=omo value="${esc(d.model)}" placeholder=Model><input id=os value="${esc(d.serial)}" placeholder=Serial>
+  <select id=of>${c.naming_formats.map(f=>`<option value=${f.id}>${esc(f.label)}</option>`).join('')}</select>
+  <input id=op placeholder="Custom prefix"><input id=omn placeholder="Manual name">
+  <label><input type=checkbox id=oa checked> Brand support agent at first boot</label>
+  <label>Intune <select id=ointsel><option value=skip>Skip</option><option value=add>Add hash before OOBE</option></select></label>
+  <input type=hidden id=ogt value=KirraDeploy><input type=hidden id=ohash value=""></div>
+  <div class=card id=sec-oem-iso style="border:2px solid #2ee6a8"><h2>💿 Windows ISO + edition</h2>
+  ${guide('Your own official Windows ISO: browse server/NAS, drag-drop/pick from this computer, or type a path on this PC (portable). Inspect shows Windows/boot markers; edition name (e.g. Windows 11 Pro) goes into autounattend InstallFrom — leave blank to choose at Setup.')}
+  <div id=oisodrop style="border:2px dashed #f2b63c;border-radius:14px;padding:20px;text-align:center"><b>Drag &amp; drop Windows .iso here</b><br><input type=file id=oisofile accept=".iso"></div>
+  <div id=oisoprog></div>
+  <label>Selected Windows ISO <input id=oiso placeholder="Browse / drag-drop / type path" size=52></label>
+  <label>Edition <input id=oedition placeholder="e.g. Windows 11 Pro (optional)" size=26></label>
+  <button class=btn onclick="oemIsoBrowse('')">📂 Browse ISO…</button><button class=btn onclick="oemIsoInspect()">🔎 Inspect ISO</button>
+  <div id=oisobrowse></div><div id=oisoinspect></div></div>
+  ${windowsCustomizeHtml('o',c)}
+  <div class=card id=sec-oem-export><h2>📤 Export destination</h2>
+  ${guide('Server/NAS folder, this computer (browser save picker/download), or network/cloud rclone remote. Existing file is never silently overwritten.')}
+  <label><input type=radio name=oexpkind value=server checked> 🗄 Server / NAS / this PC folder</label>
+  <label><input type=radio name=oexpkind value=this-computer> 💻 This computer</label>
+  <label><input type=radio name=oexpkind value=rclone> 🌐 Network/cloud remote</label><br>
+  <label>Folder <input id=oexpfolder placeholder="Browse or type folder" size=42></label>
+  <button class=btn onclick="oemIsoBrowse('','export')">📂 Browse folder…</button>
+  <label>Remote <input id=oexpremote placeholder="rclone remote name" size=18></label>
+  <label>Remote folder <input id=oexpremotepath placeholder="isos/custom" size=20></label>
+  <label>File name <input id=oexpname value="KirraOEM-Windows.iso" size=28></label></div>
+  <div class=card id=sec-oem-build style="border:2px solid #f2b63c"><h2>🏭 Build OEM ISO</h2>
+  ${guide('Preview plan first: source, destination, stages, tools, warnings. Build runs as a job with progress/log/sha256; source ISO is never modified.')}
+  <div class=togglegrid>${(c.iso?c.iso.custom_options:[]).map(o=>`<label class=togglecard><input type=checkbox class=ocustopt value="${o.id}" ${o.default?'checked':''}> ${esc(o.label)} <span class=muted>${esc(o.needs)}</span></label>`).join('')}</div>
+  <p>${tools.tools.map(x=>`<span class="chip ${x.found?'usb':'sys'}" title="${esc(x.purpose)} — ${esc(x.install)}">${x.found?'✓':'✗'} ${esc(x.label)}</span>`).join('')}</p>
+  <p class=muted>${esc(tools.message)}</p>
+  <button class=btn onclick="oemPlan()">👁 Preview OEM build plan</button>
+  <button class=btn onclick="oemCreate()">🏭 Build OEM ISO</button>
+  <button class=btn onclick="downloadScript('debloat','o')">⬇ debloat.ps1</button>
+  <button class=btn onclick="downloadScript('customize','o')">⬇ customize.ps1</button>
+  <div id=ocustout></div><div id=jobs></div></div>
+  <div class=card id=sec-oem-outputs><h2>💿 Built OEM images</h2>
+  ${(ov.outputs||[]).length?ov.outputs.map(x=>`<p>💿 <b>${esc(x.name)}</b> <span class=chip>${esc(x.size_human)}</span> <span class=muted>${esc(x.path)}</span> ${x.download?`<button class=btn data-url="${esc(x.download)}" data-name="${esc(x.name)}" onclick="saveToThisComputer(this.dataset.url,this.dataset.name)">💾 Save to this computer</button>`:''}</p>`).join(''):'<p class=muted>No built OEM ISO yet — build one above, then add it to KirraDeploy Image Library (installed server) to deploy.</p>'}
+  </div>`;
+  applySavedCustomize('o');customCount();imgBind('o');drvBind('o');kappBind('o');
+  const dz=$('#oisodrop');dz.ondragover=e=>{e.preventDefault()};dz.ondrop=e=>{e.preventDefault();oemIsoUpload(e.dataTransfer.files)};
+  $('#oisofile').onchange=e=>oemIsoUpload(e.target.files)}
  if(t=='windows'){const cap=await api('/api/windows/capabilities');const d=await api('/api/disks');const c=await api('/api/preinstall');PRECAT=c;
   const opts=d.disks.map(x=>`<option value="${esc(x.path)}" data-num="${x.number??''}">${esc(x.path)} ${x.badges.map(b=>'['+b+']').join(' ')} ${esc(x.model)} ${esc(x.serial)} ${esc(x.size_human)}${x.protection?' ⚠ '+esc(x.protection):''}</option>`).join('');
   m.innerHTML=`${guide('Windows native tools preview first. Destructive actions need ERASE; ZFS/Btrfs/GRUB work goes via NAS or boot ISO. Windows customisation submenus below mirror Pre-Install — save choices there, or download debloat/customize scripts.')}
@@ -1378,7 +1442,7 @@ function customCount(){document.querySelectorAll('[data-count]').forEach(sp=>{co
   p.textContent='Summary: Debloat '+(d.enabled?(d.apps.length+d.capabilities.length)+' apps/capabilities, '+d.privacy.length+' privacy/AI, '+d.services.length+' services':'OFF')+' · Customise '+Object.values(c).filter(Array.isArray).reduce((a,x)=>a+x.length,0)+' settings · Region '+c.locale+' / '+c.timezone+' · 🖼 '+imgTxt}}
 function groupTicks(prefix,c,gid){const g=c.debloat.groups.find(x=>x.id==gid);return g?'<div class=togglegrid>'+g.items.map(i=>tickHtml(prefix,gid,i)).join('')+'</div>':''}
 function sectionTicks(prefix,c,sid){const s=c.customize.sections.find(x=>x.id==sid);return s?'<div class=togglegrid>'+s.items.map(i=>tickHtml(prefix,sid,i)).join('')+'</div>':''}
-function windowsCustomizeHtml(prefix,c){const P=prefix=='p'?'pre':'win';
+function windowsCustomizeHtml(prefix,c){const P=prefix=='p'?'pre':prefix=='o'?'oem':'win';
  return `<div class=card id=sec-${P}-debloat style="border:2px solid #f2b63c"><h2>⭐ Debloat — remove built-in apps &amp; capabilities</h2>
  ${guide('Prominent step: recommended removals are ticked. Untick anything you use — removed apps can be reinstalled from Microsoft Store. Applied at first boot (autounattend first-logon runs first-boot.ps1 including debloat; debloat.ps1 ships in bundle/custom ISO).')}
  <label><input type=checkbox id=${prefix}deb-on checked onchange="customCount()"> <b>Debloat ON</b> (untick = Windows installs as-is)</label>${pickBtns()}
@@ -1445,7 +1509,7 @@ let PREIMAGES=null;
 function imgState(){return PREIMAGES||{slots:{},same_image:false,pillow:{message:''}}}
 function imgRemoteOptions(c){return ((c&&c.remotes)||[]).map(r=>`<option value="${esc(r.name)}">${esc(r.name)} (${esc(r.category)} · ${esc(r.label)})</option>`).join('')}
 function imageSlotsHtml(prefix,c){if(c&&c.images)PREIMAGES=c.images;const im=imgState();
- return `<div id=${prefix}img-wrap><div id=sec-${prefix=='p'?'pre':'win'}-images>
+ return `<div id=${prefix}img-wrap><div id=sec-${prefix=='p'?'pre':prefix=='o'?'oem':'win'}-images>
  <h3>🖼 Wallpaper / Lock / Logon images — browse &amp; drag-drop</h3>
  ${guide('Separate desktop wallpaper and lock/logon slots — or use the same image for both. Browse server/NAS, pick or drag-drop from this computer (the PC accessing the browser), or fetch a network/rclone path. Preview shows the stored image. Every image is validated (format/size) and auto centre-cropped + resized to <b>1920x1080 JPG (also PNG)</b> in <b>KirraPreInstall/assets/wallpaper.jpg</b> + <b>lockscreen.jpg</b>. Custom ISO/bundle adds OEM backgrounds <b>C:&#92;Windows&#92;Web&#92;Wallpaper&#92;Kirra</b> and <b>C:&#92;Windows&#92;System32&#92;oobe&#92;info&#92;backgrounds&#92;backgroundDefault.jpg</b>; first-boot sets the desktop wallpaper + lock-screen registry policy.')}
  <p class=muted>${esc((im.pillow||{}).message||'')}</p>
@@ -1792,13 +1856,14 @@ function toggleAdminPw(a,b){[a,b].forEach(id=>{const e=document.getElementById(i
 function adminPwCheck(a,b){const e1=document.getElementById(a),e2=document.getElementById(b);
  if(e1&&e1.value&&e1.value.length<8){kirraAlert('Local admin password needs 8+ characters');return false}
  if(e1&&e2&&e1.value!=e2.value){kirraAlert('Local admin password and confirm do not match');return false}return true}
-function adminPwBody(){return {local_account:$('#plocalacct')?$('#plocalacct').value:'',local_password:$('#plocalpw')?$('#plocalpw').value:'',local_password_confirm:$('#plocalpw2')?$('#plocalpw2').value:'',must_change_first_login:$('#pmustchange')?$('#pmustchange').checked:true}}
-function checklistForm(){return {device:{manufacturer:$('#pm').value,model:$('#pmo').value,serial:$('#ps').value},
- naming_format:$('#pf').value,prefix:$('#pp').value,manual_name:$('#pmn').value,brand_agent:$('#pa').checked,
- intune:document.querySelector('input[name=pint]:checked').value,group_tag:$('#pgt').value,hardware_hash:$('#phash').value,
- apps:[...document.querySelectorAll('.papp:checked')].map(x=>x.value),
- packs:[...document.querySelectorAll('.ppack:checked')].map(x=>x.value),
- debloat:debloatSelection('p'),customize:customizeSelection('p'),images:imagesSelection('p'),drivers:driversSelection('p'),kirraapps:kirraAppsSelection('p'),essential8:essential8Selection('p'),kirrasecure:kirraSecureSelection('p')}}
+function adminPwBody(prefix){prefix=prefix||'p';const g=id=>document.getElementById(prefix+id);return {local_account:g('localacct')?g('localacct').value:'',local_password:g('localpw')?g('localpw').value:'',local_password_confirm:g('localpw2')?g('localpw2').value:'',must_change_first_login:g('mustchange')?g('mustchange').checked:true}}
+function checklistForm(prefix){prefix=prefix||'p';const g=id=>document.getElementById(prefix+id);const gv=(id,d)=>g(id)?g(id).value:(d||'');
+ return {device:{manufacturer:gv('m'),model:gv('mo'),serial:gv('s')},
+ naming_format:gv('f','brand-serial'),prefix:gv('p'),manual_name:gv('mn'),brand_agent:g('a')?g('a').checked:true,
+ intune:(document.querySelector('input[name='+prefix+'int]:checked')||{}).value||'skip',group_tag:gv('gt','KirraDeploy'),hardware_hash:gv('hash'),
+ apps:[...document.querySelectorAll('.'+prefix+'app:checked')].map(x=>x.value),
+ packs:[...document.querySelectorAll('.'+prefix+'pack:checked')].map(x=>x.value),
+ debloat:debloatSelection(prefix),customize:customizeSelection(prefix),images:imagesSelection(prefix),drivers:driversSelection(prefix),kirraapps:kirraAppsSelection(prefix),essential8:essential8Selection(prefix),kirrasecure:kirraSecureSelection(prefix)}}
 async function isoBrowse(path,mode){ISOBROWSEMODE=mode||'iso';ISOCURPATH=path||'';
  const d=await api('/api/preinstall','POST',{action:'iso-browse',path:path||'',iso_only:ISOBROWSEMODE=='iso'});
  const el=$('#pisobrowse');if(!el)return;
@@ -1877,6 +1942,65 @@ async function saveToThisComputer(url,name){if(window.showSaveFilePicker){try{
  const resp=await fetch(url);const writable=await handle.createWritable();
  await resp.body.pipeTo(writable);toast('Saved to this computer: '+name);return}catch(e){if(e.name=='AbortError')return}}
  const a=document.createElement('a');a.href=url;a.download=name;a.click()}
+
+function oemExportBody(){const r=document.querySelector('input[name=oexpkind]:checked');
+ return {export_kind:r?r.value:'server',filename:$('#oexpname').value||'KirraOEM-Windows.iso',
+ server_folder:$('#oexpfolder').value,remote:$('#oexpremote').value,remote_path:$('#oexpremotepath').value}}
+function oemOptions(){const o={};document.querySelectorAll('.ocustopt').forEach(x=>o[x.value]=x.checked);return o}
+function oemChecklist(){const cl=checklistForm('o');cl.intune=$('#ointsel')?$('#ointsel').value:'skip';return cl}
+async function oemPlan(){const d=await api('/api/preinstall','POST',{action:'custom-iso-plan',
+ checklist:oemChecklist(),windows_iso:$('#oiso').value,edition:$('#oedition').value,options:oemOptions(),...oemExportBody()});
+ $('#ocustout').innerHTML=d.error?`<p class=bad>${esc(d.error)}</p>`:
+ `<p><b>OEM plan:</b> ${esc(d.plan.source.name)} (${esc(d.plan.source.size_human)}) → <b>${esc(d.plan.dest)}</b></p>
+ ${d.plan.stages.map(x=>progBar(x.pct,x.label)).join('')}
+ ${d.plan.warnings.map(w=>`<p class=caution>⚠ ${esc(w)}</p>`).join('')}
+ <p class=muted>${esc(d.plan.never_bundled)} Computer name: ${esc(d.plan.computer_name)}</p>`;return d}
+async function oemCreate(){if(!await kirraConfirm('Build OEM ISO from your selected Windows ISO + OEM Builder choices? Source ISO is never modified or bundled.'))return;
+ if(!adminPwCheck('olocalpw','olocalpw2'))return;
+ const d=await api('/api/preinstall','POST',{action:'custom-iso',checklist:oemChecklist(),...adminPwBody('o'),
+ windows_iso:$('#oiso').value,edition:$('#oedition').value,options:oemOptions(),kirrawatch_token:kirraTokenVal('o'),...oemExportBody()});
+ if(d.error){$('#ocustout').innerHTML=`<p class=bad>${esc(d.error)}</p>`;return}
+ $('#ocustout').innerHTML=progBar(1,'OEM ISO build started');pollJobs();
+ const iv=setInterval(async()=>{const j=await api('/api/jobs');const job=j.jobs.find(x=>x.id==d.id);
+  if(!job){clearInterval(iv);return}
+  $('#ocustout').innerHTML=progBar(job.progress,'OEM ISO '+job.status)+`<pre>${esc((job.log||[]).join(String.fromCharCode(10)))}</pre>`+
+   (job.sha256?`<p class=good>sha256: ${esc(job.sha256)}</p>`:'')+
+   (job.download?`<button class=btn data-url="${esc(job.download)}" data-name="${esc($('#oexpname').value)}" onclick="saveToThisComputer(this.dataset.url,this.dataset.name)">💾 Save OEM ISO to this computer…</button>`:'');
+  if(job.status!='running'){clearInterval(iv);toast('OEM ISO '+job.status);if(job.status=='done')show('oem','sec-oem-outputs')}},2000)}
+async function oemIsoBrowse(path,mode){const d=await api('/api/preinstall','POST',{action:'iso-browse',path:path||'',iso_only:mode!='export'});
+ const el=$('#oisobrowse');if(d.error){el.innerHTML=`<p class=bad>${esc(d.error)}</p>`;return}
+ el.innerHTML=`<p class=muted>${mode=='export'?'Browse export folder':'Browse Windows ISO'}: <b>${esc(d.path||'safe roots')}</b>
+ ${d.parent?`<button class=btn data-p="${esc(d.parent)}" onclick="oemIsoBrowse(this.dataset.p,'${mode||''}')">⬆ Parent</button>`:''}
+ ${mode=='export'&&d.path?`<button class=btn data-p="${esc(d.path)}" onclick="$('#oexpfolder').value=this.dataset.p;toast('Export folder selected')">✔ Select this folder</button>`:''}</p>
+ <div class=filegrid>${d.items.map(i=>`<div class=filecard><div style="font-size:30px">${i.dir?'📁':'💿'}</div><b>${esc(i.name)}</b><br>
+ <span class=muted>${i.dir?'folder':esc(i.size_human)}</span><br><span class=muted>${esc(i.path)}</span><br>
+ ${i.dir?`<button class=btn data-p="${esc(i.path)}" onclick="oemIsoBrowse(this.dataset.p,'${mode||''}')">Open</button>`
+ :`<button class=btn data-p="${esc(i.path)}" onclick="$('#oiso').value=this.dataset.p;oemIsoInspect()">✔ Select ISO</button>`}</div>`).join('')||'<p class=muted>No folders/ISOs here.</p>'}</div>`}
+async function oemIsoInspect(){const path=$('#oiso').value.trim();if(!path)return kirraAlert('Browse, drag-drop or type a Windows ISO path first');
+ const d=await api('/api/preinstall','POST',{action:'iso-inspect',path:path});
+ $('#oisoinspect').innerHTML=d.error?`<p class=bad>${esc(d.error)}</p>`:
+ `<div class=gauges><div class=gauge><div class=big>💿 ${esc(d.size_human)}</div>${esc(d.name)}</div>
+ <div class=gauge><div class="big ${d.windows?'good':'caution'}">${d.windows?'✓ Windows':'? Windows'}</div>setup.exe + install.wim/esd</div>
+ <div class=gauge><div class="big ${d.bootable_uefi?'good':'caution'}">${d.bootable_uefi?'✓ UEFI':'— UEFI'}</div>boot</div></div>
+ ${(d.warnings||[]).map(w=>`<p class=caution>⚠ ${esc(w)}</p>`).join('')}<p class=muted>${esc(d.note)}</p>`}
+async function oemIsoUpload(files){for(const f of files){if(!f.name.toLowerCase().endsWith('.iso')){kirraAlert(f.name+': only .iso');continue}
+ await new Promise(res=>{const xhr=new XMLHttpRequest();xhr.open('POST','/api/preinstall/iso-upload?name='+encodeURIComponent(f.name));
+ xhr.upload.onprogress=e=>{if(e.lengthComputable)$('#oisoprog').innerHTML=progBar(Math.round(e.loaded/e.total*100),'Uploading '+f.name)};
+ xhr.onload=()=>{let d={};try{d=JSON.parse(xhr.responseText)}catch(e){}
+  if(d.error)kirraAlert(d.error);else{$('#oiso').value=d.path;$('#oisoprog').innerHTML=progBar(100,'✓ '+d.name);oemIsoInspect()}res()};
+ xhr.onerror=()=>{kirraAlert('ISO upload failed');res()};xhr.send(f)})}}
+async function oemProfileSave(){const d=await api('/api/oem','POST',{action:'profile-save',name:$('#oprofile').value,
+ profile:{edition:$('#oedition').value,windows_iso:$('#oiso').value,checklist:oemChecklist(),options:oemOptions(),export:oemExportBody()}});
+ kirraAlert(d.error||d.message);if(!d.error)show('oem')}
+async function oemProfileLoad(){const id=$('#oprofiles').value;if(!id)return kirraAlert('No saved OEM profile yet');
+ const d=await api('/api/oem','POST',{action:'profile-load',id:id});if(d.error)return kirraAlert(d.error);
+ const p=d.profile;$('#oprofile').value=p.name||id;if(p.edition)$('#oedition').value=p.edition;
+ if(p.windows_iso)$('#oiso').value=p.windows_iso;
+ toast('OEM profile loaded: '+(p.name||id)+' — re-check ticks, password is never stored')}
+async function oemProfileDelete(){const id=$('#oprofiles').value;if(!id)return;
+ if(!await kirraConfirm('Delete OEM profile '+id+'?'))return;
+ await api('/api/oem','POST',{action:'profile-delete',id:id});show('oem')}
+
 async function preName(){const r=await api('/api/preinstall','POST',{action:'naming',device:{manufacturer:$('#pm').value,model:$('#pmo').value,serial:$('#ps').value},naming_format:$('#pf').value,prefix:$('#pp').value,manual_name:$('#pmn').value});$('#pname').textContent=r.computer_name;$('#pagent').textContent=r.agent.message;$('#pvalid').textContent=r.computer_name.length<=15?'✓ valid name ('+r.computer_name.length+'/15)':'⚠ too long'}
 async function preHash(){const r=await api('/api/preinstall','POST',{action:'hash-csv',serial:$('#ps').value,hardware_hash:$('#phash').value,group_tag:$('#pgt').value});
  const a=document.createElement('a');a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(r.csv);a.download='AutopilotHWID.csv';a.click()}
@@ -2138,6 +2262,9 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/postinstall/patchable":
             if not _post: return self.json({"error": "postinstall module missing"}, 500)
             return self.json(_post.patchable_apps())
+        if u.path == "/api/oem":
+            if not _oem: return self.json({"error": "OEM Builder module missing"}, 500)
+            return self.json(_oem.overview(DATA, _wiso.tool_status() if _wiso else {}))
         if u.path == "/api/preinstall":
             if not _pre: return self.json({"error": "preinstall module missing"}, 500)
             cat = _pre.catalogue(); cat["device"] = _pre.detect_device()
@@ -2529,6 +2656,18 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=_run_post, daemon=True).start()
                 return self.json({"ok": True, "id": jid, "policy": policy})
             return self.json({"error": "unknown postinstall action"}, 400)
+        if u.path == "/api/oem":
+            if not _oem: return self.json({"error": "OEM Builder module missing"}, 500)
+            act = b.get("action")
+            if act == "profile-save":
+                r = _oem.save_profile(DATA, b.get("name", ""), b.get("profile") or {})
+                journal("OEM profile saved", r["name"], user); return self.json(r)
+            if act == "profile-load":
+                return self.json(_oem.load_profile(DATA, b.get("id", "")))
+            if act == "profile-delete":
+                r = _oem.delete_profile(DATA, b.get("id", ""))
+                journal("OEM profile deleted", r["deleted"], user); return self.json(r)
+            return self.json(_oem.overview(DATA, _wiso.tool_status() if _wiso else {}))
         if u.path == "/api/preinstall":
             if not _pre: return self.json({"error": "preinstall module missing"}, 500)
             try:
@@ -2783,7 +2922,7 @@ class Handler(BaseHTTPRequestHandler):
                     pw = b.get("local_password", "");
                     if pw and pw != b.get("local_password_confirm", pw): return self.json({"error": "Local admin password and confirm do not match"}, 400)
                     bundle = _pre.boot_bundle(cl, b.get("windows_iso", ""),
-                                              b.get("iso_source", "custom-iso"), hw, None, "", b.get("local_account", ""), pw, b.get("must_change_first_login", True),
+                                              b.get("iso_source", "custom-iso"), hw, None, b.get("edition", ""), b.get("local_account", ""), pw, b.get("must_change_first_login", True),
                                               image_assets=_pimg.bundle_files(DATA) if _pimg else None,
                                               driver_assets=_pdrv.bundle_files(DATA) if _pdrv else None,
                                               kirra_assets=_kapp.bundle_files(DATA, cl["kirraapps"]["enabled"]) if _kapp else None,

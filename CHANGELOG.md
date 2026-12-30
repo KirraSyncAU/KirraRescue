@@ -1,3 +1,14 @@
+## 0.6.11 — OEM Builder tab + portable EXE
+
+- OEM Builder tab in KirraRescue: profiles (secrets stripped), Windows ISO browse/drag-drop/inspect/edition, full customisation parity, export destination, Preview plan, Build OEM ISO job progress/log/SHA256, built images list.
+- Only KirraRescue is portable: KirraRescue-Portable.exe (UAC Administrator, tray+browser, no login, 127.0.0.1). KirraDeploy is installed on a PC/server/NAS to store and deploy images — no portable Deploy.
+
+## 0.6.10 — portable EXE
+- KirraRescue-Portable.exe: PyInstaller onefile spec, manifest requireAdministrator (UAC once), tray + browser opens straight in, portable NO login local-only, data beside EXE. Build-All outputs downloads\KirraRescue-Portable.exe. Direct portable ZIP with Start-KirraRescue.cmd + README, no BuildKit needed.
+
+## 0.6.10 — 31 Dec 2026
+- Portable = NO login (Rasel): portable zip/flag/env/--portable opens straight in, binds 127.0.0.1 only, data beside folder; optional Portable lock in Settings restores login. Installed/NAS unchanged: own login + KirraNAS SSO + ACL.
+
 ## 0.6.9 — 31 Dec 2026
 - Branding pre-populated KirraSyncAU (manufacturer, GitHub support URL, KirraSyncAU@gmail.com), model/phone optional; OEM logo browse/drag-drop any image auto square 256x256 BMP in bundle/ISO/autounattend.
 

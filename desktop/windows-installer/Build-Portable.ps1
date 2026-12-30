@@ -22,7 +22,7 @@ New-Item -ItemType Directory -Force (Join-Path $Stage "assets") | Out-Null
 New-Item -ItemType Directory -Force (Join-Path $Stage "data") | Out-Null
 
 $Modules = @("app.py", "account_recovery.py", "recovery.py", "windows_engine.py", "boot_usb.py",
-             "storage_module.py", "preinstall.py", "preinstall_images.py", "preinstall_drivers.py", "preinstall_kirraapps.py", "preinstall_essential8.py", "preinstall_kirrasecure.py", "postinstall.py", "image_restore.py",
+             "storage_module.py", "preinstall.py", "preinstall_images.py", "preinstall_drivers.py", "preinstall_kirraapps.py", "preinstall_essential8.py", "preinstall_kirrasecure.py", "postinstall.py", "oem_builder.py", "image_restore.py",
              "browse_sources.py", "windows_iso.py", "portable_package.py")
 foreach ($m in $Modules) {
   $src = Join-Path $Root $m

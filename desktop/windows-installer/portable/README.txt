@@ -1,47 +1,46 @@
-KirraRescue - Windows PORTABLE
-==============================
+KirraRescue Portable 0.6.11 - NO EXE NEEDED
+======================================
 Concept, founder and project management: Rasel Mahmud (KirraSyncAU).
 Developers: Ashi and Arizrah. MIT. Copyright contact: KirraSyncAU@gmail.com
 GitHub: https://github.com/KirraSyncAU/KirraRescue
 
-No installation. No registry. Nothing is copied to Program Files or
-ProgramData. Unzip anywhere (USB stick, Downloads, network folder),
-double-click Start-KirraRescue.cmd, and the shield tray icon opens
-KirraRescue in your browser (http://127.0.0.1:8772).
-Config and data live beside this folder in data\ - carry the folder
-and your settings travel with it. Delete the folder to remove it.
+HOW TO OPEN - KirraRescue-Portable.exe (easiest) OR this zip
+-----------------------------------------------
+1. Unzip this folder anywhere (Downloads, Desktop, USB stick).
+2. Double-click  Start-KirraRescue.cmd
+3. Your browser opens http://127.0.0.1:8772/ - straight in,
+   NO login, no admin account to create. Local only (127.0.0.1),
+   nobody else on the network can open it.
+   Optional lock later: Settings > Portable lock.
+   Installed/NAS version keeps login + KirraNAS SSO.
 
-Start
------
-1. Double-click Start-KirraRescue.cmd (no admin prompt).
-2. Right-click the tray icon near the clock (click ^ if hidden):
-   Start local Rescue service, then Open KirraRescue.
-3. Or Connect to KirraNAS / Rescue server from the tray menu -
-   that mode needs no local service at all.
+KirraRescue-Portable.exe (from Build-All downloads) is the single-file
+version: double-click, Windows asks UAC once (manifest
+requireAdministrator - raw-disk/deployment/firewall work needs it),
+tray icon appears and the browser opens straight in, NO login.
+Python is embedded in that EXE. This zip has no .exe on purpose:
+the Start file launches the app directly (Python note below). Nothing is installed, no registry, nothing copied to
+Program Files/ProgramData. Data/config live in data\ beside the
+folder - carry the folder and settings travel. Delete the folder to
+remove everything. Tray icon near the clock (click ^ if hidden):
+Open / Status / Stop / Help-About / Exit.
 
-Admin only when needed
+PYTHON - HONEST NOTE
+--------------------
+Python is NOT embedded in this zip. KirraRescue is Python (app.py in this
+folder) and needs Python 3.11+ 64-bit on the PC. Start-KirraRescue.cmd
+checks in order: python\python.exe beside it, py launcher, python
+on PATH, per-user Python install. If none is found it tries a
+winget user-scope install (no admin):
+  winget install -e --id Python.Python.3.12 --scope user
+If that fails it tells you plainly: install Python 3.12 64-bit from
+https://www.python.org/downloads/ (tick "Add python.exe to PATH"),
+then double-click Start again. Want fully self-contained? Unzip the
+Windows embeddable Python from python.org into a python\ folder
+inside this folder and Start will use it first.
+
+ADMIN ONLY WHEN NEEDED
 ----------------------
-Browse, Pre-Install checklist + Debloat, Windows ISO browse/export and
-Create bootable custom Windows ISO work without admin. Raw-disk work
-(image / clone / recovery / wipe of internal disks) needs elevation:
-run  Start-KirraRescue.cmd admin  or tray "Start local Rescue service
-(admin - raw disks)" and accept the Windows prompt.
+Normal use needs no admin. Admin is asked only for: raw-disk work only: Start-KirraRescue.cmd admin.
 
-Needs Python 3.12 for the local service
----------------------------------------
-The local service is Python (app.py + modules in this folder).
-If Python is missing the tray says so plainly; install it once with:
-  winget install -e --id Python.Python.3.12
-or from python.org. Connect-to-server tray mode works without Python.
-
-First run creates your admin account in the browser (stored hashed in
-data\config.json). Installed from KirraNAS instead? Use the App Store
-build with SSO - portable is the standalone/USB option.
-
-Windows ISO note: Kirra never bundles Windows. Pre-Install ISO browse
-selects your own official Windows ISO (this PC picker/drag-drop,
-server/NAS folder, network/cloud remote) and can create a bootable
-custom ISO from it (autounattend + Debloat + drivers/apps/branding).
-Rebuilding needs xorriso (NAS/Linux) or oscdimg from the Windows ADK;
-the app states tool requirements plainly before building.
-Portable opens straight in - NO login, local-only (127.0.0.1). Optional lock: Settings > Portable lock. Installed/NAS version keeps login + KirraNAS SSO.
+A Windows ISO is never bundled with Kirra.

@@ -18,7 +18,7 @@ if (-not $DataDir) {
   if ($Portable) { $DataDir = Join-Path $InstallDir "data" }
   else { $DataDir = Join-Path $env:ProgramData "KirraRescue" }
 }
-$script:Version = "0.6.9"
+$script:Version = "0.6.11"
 try { $vf = Join-Path $InstallDir "VERSION"
       if (Test-Path $vf) { $script:Version = (Get-Content $vf -Raw).Trim() } } catch {}
 New-Item -ItemType Directory -Force $DataDir | Out-Null
@@ -70,6 +70,8 @@ function Local-Running {
   try { $r = Invoke-RestMethod -Uri ($LocalUrl + "health") -TimeoutSec 3; return ($r.app -eq "KirraRescue") }
   catch { return $false } }
 function Find-Python {
+  foreach ($cand in @((Join-Path $InstallDir "python\pythonw.exe"), (Join-Path $InstallDir "python\python.exe"))) {
+    if (Test-Path $cand) { return $cand } }
   foreach ($name in @("pythonw.exe", "python.exe")) {
     $c = Get-Command $name -ErrorAction SilentlyContinue
     if ($c -and $c.Source -notlike "*WindowsApps*") { return $c.Source } }
@@ -85,6 +87,10 @@ function Start-Local([switch]$Elevate) {
     if ($svc) { Start-Process powershell -Verb RunAs -ArgumentList "-NoProfile -Command Start-Service KirraRescue"
                 Show-Msg "KirraRescue" "Start requested (admin prompt)."; return } }
   $app = Join-Path $InstallDir "app.py"
+  $portableExe = Join-Path $InstallDir "KirraRescue-Portable.exe"
+  if ($Portable -and -not (Test-Path $app) -and (Test-Path $portableExe)) {
+    Start-Process $portableExe -WorkingDirectory $InstallDir
+    Show-Msg "KirraRescue" "Portable EXE starting (UAC once, no login) on $LocalUrl."; return }
   $py = Find-Python
   if (-not (Test-Path $app)) {
     Show-Msg "KirraRescue" "app.py not found beside tray. Use Connect to KirraNAS / Rescue server."; return }
@@ -128,6 +134,7 @@ function Stop-Local {
   if (-not $Portable) { $svc = Get-Service KirraRescue -ErrorAction SilentlyContinue }
   if ($svc) { Start-Process powershell -Verb RunAs -ArgumentList "-NoProfile -Command Stop-Service KirraRescue -Force"
               Show-Msg "KirraRescue" "Stop requested (admin prompt)."; return }
+  Get-Process KirraRescue-Portable -ErrorAction SilentlyContinue | Stop-Process -Force
   Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" |
     Where-Object { $_.CommandLine -like "*app.py*8772*" } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
