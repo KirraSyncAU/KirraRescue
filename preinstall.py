@@ -527,8 +527,10 @@ def resolve_customize(form=None):
                 "must_change_first_login": bool(form.get("must_change_first_login", True)),
                 "password_guide": "Local admin: set username + temporary password HERE, before Windows installs. Sign in with it at first login; 'must change at first login' is ON by default so Windows asks for a new password then. Password is never stored in the profile, log or share — it only goes into autounattend.xml at Generate/Build time, so keep that USB/ISO private and clear the field after."}
     branding = {"manufacturer": str(form.get("oem_manufacturer") or "KirraSyncAU").strip(),
+                "model": str(form.get("oem_model") or "").strip(),
                 "support_url": str(form.get("oem_support_url") or
-                                   "https://github.com/KirraSyncAU/KirraRescue").strip(),
+                                   "https://github.com/KirraSyncAU").strip(),
+                "support_email": str(form.get("oem_support_email") or "KirraSyncAU@gmail.com").strip(),
                 "support_phone": str(form.get("oem_support_phone") or "").strip()}
     _scr = form.get("screensaver") or {}
     screensaver = {"mode": _scr.get("mode") if _scr.get("mode") in
@@ -964,7 +966,7 @@ def autounattend_xml(checklist, locale=None, timezone=None,
  <settings pass="specialize">
   <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
    <ComputerName>{name}</ComputerName><TimeZone>{tz}</TimeZone>
-   <OEMInformation><Manufacturer>{_xml(_brand.get("manufacturer", "KirraSyncAU"))}</Manufacturer><SupportURL>{_xml(_brand.get("support_url", ""))}</SupportURL><SupportPhone>{_xml(_brand.get("support_phone", ""))}</SupportPhone></OEMInformation>
+   <OEMInformation><Manufacturer>{_xml(_brand.get("manufacturer", "KirraSyncAU"))}</Manufacturer><Model>{_xml(_brand.get("model", ""))}</Model><SupportURL>{_xml(_brand.get("support_url", "https://github.com/KirraSyncAU"))}</SupportURL><SupportPhone>{_xml(_brand.get("support_phone", ""))}</SupportPhone><Logo>C:\\Windows\\System32\\oem-logo.bmp</Logo></OEMInformation>
   </component>
  </settings>
  <settings pass="oobeSystem">

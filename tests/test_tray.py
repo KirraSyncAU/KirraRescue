@@ -2,6 +2,7 @@ import io, json, pathlib, sys, tempfile, unittest
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "desktop"))
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 import tray_core as core
+ROOT = pathlib.Path(__file__).parent.parent
 
 class FakeResp:
     def __enter__(self): return io.BytesIO(json.dumps({"app": "KirraRescue", "version": "0.1.1"}).encode())
@@ -50,3 +51,19 @@ class TrayTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PortalOpenTests(unittest.TestCase):
+    def test_open_switch_and_mutex(self):
+        tray = (ROOT / "desktop/windows/KirraRescueTray.ps1").read_text()
+        self.assertIn("[switch]$Open", tray)
+        self.assertIn("AlreadyRunning", tray)
+        self.assertIn("if ($Open) { Open-KirraRescue }", tray)
+        self.assertIn("kirrarescue-service.err.log", tray)
+        self.assertIn("KirraRescue did not open", tray)
+    def test_shortcuts_open_portal(self):
+        iss = (ROOT / "desktop/windows-installer/KirraRescue.iss").read_text()
+        self.assertGreaterEqual(iss.count("-Open"), 3)
+        self.assertNotIn('Filename: "http://127.0.0.1:8772/"', iss)
+        cmd = (ROOT / "desktop/windows-installer/portable/Start-KirraRescue.cmd").read_text()
+        self.assertIn("-Open", cmd)

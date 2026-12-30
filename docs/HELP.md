@@ -256,6 +256,30 @@ Read the live summary (device, name, agent, Intune add/skip, every
 tick count), save the profile, then generate the bundle/custom ISO,
 deploy via KirraDeploy/PXE, or add the ISO to a KirraBoot USB.
 
+## 9b. Post-Install — portable, any PC (already-installed Windows)
+![Agent actions / KirraWatch](screenshots/30-agent-actions-kirrawatch.png)
+No install needed: unzip **KirraRescue-Portable** on any PC (USB/
+Downloads), double-click `Start-KirraRescue.cmd`, open the
+**⭐ Post-Install** tab. It applies the same selections as Pre-Install
+to the Windows already running: debloat, customise, Essential Eight,
+KirraSecure + KirraWatch (optional, ticked by default), plus:
+- **Install allowed apps** — tick from the allowed list (winget,
+  silent); only ticked apps install.
+- **🩹 Patch applications** — updates list from `winget upgrade` (version → available), tick apps to patch or Patch ALL, optional daily/weekly schedule (Task Scheduler `KirraRescue-PatchApps`), report counts + `logs\patch-report.json/.txt`; Windows/driver patches stay in Windows Update.
+- **Uninstall apps** — tick from detected apps (registry + Store/Appx
+  + winget, search/categories); system/protected apps are marked 🛡
+  and refused.
+- **Intune** — capture Autopilot hardware hash CSV, enrol now via
+  Company Portal + Settings > Access work or school, or Skip.
+A **restore point is created first** (ticked by default). Preview the
+plan or download `post-install.ps1`, then **Apply** — admin (UAC) is
+asked once, progress bar + log show every step, transcript saved in
+`logs\post-install.log` beside the folder.
+**KirraWatch:** the same policy (`kind=kirra-postinstall` JSON) can be
+pushed from the KirraWatch server as an agent action for patching and
+allowed install/uninstall — the agent runs the generated script and
+reports `KIRRA-PROGRESS` + log back. Real agent test still pending.
+
 ## 10. Log Viewer
 ![Log viewer](screenshots/28-log-viewer.png)
 Gauges, recent-event chart, action chips, healthy bar and a
@@ -331,3 +355,9 @@ Lockout after failures, every reset audit-logged.
 **Nothing set up + no physical access = no reset, by design — no
 backdoor, no default password.** Full guide:
 [ACCOUNT-RECOVERY.md](ACCOUNT-RECOVERY.md)
+
+## Card / list view
+
+Header **▦ View** switches every section between card view
+(default — the Deploy Customize style) and compact list view.
+Your choice is remembered on this browser.

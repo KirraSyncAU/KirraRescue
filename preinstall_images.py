@@ -38,6 +38,7 @@ WINDOWS_TARGETS = {
     "lockscreen": r"C:\Windows\Web\Wallpaper\Kirra\lockscreen.jpg",
     "oem_background": r"C:\Windows\System32\oobe\info\backgrounds\backgroundDefault.jpg",
 }
+BRANDING_DEFAULTS={"manufacturer":"KirraSyncAU","model":"","support_url":"https://github.com/KirraSyncAU","support_email":"KirraSyncAU@gmail.com","support_phone":""}
 INSTALL_HINT = ("Install Pillow for full image support: NAS/Linux "
                 "`apt install python3-pil`, Windows `py -m pip install Pillow` "
                 "(or winget install Python.Python.3.12, then pip).")
@@ -509,6 +510,9 @@ def slot_status(data_dir):
 
 
 def slot_file(data_dir, slot, fmt):
+    if slot == "oemlogo" and fmt in ("bmp","png"):
+        p = assets_dir(data_dir) / f"oem-logo.{fmt}"
+        return p if p.exists() else None
     if slot == "usericon" and fmt == "png":
         p = assets_dir(data_dir) / "usericon.png"
         return p if p.exists() else None
@@ -736,6 +740,11 @@ def clear_extra(data_dir, what):
         for p in list(d.glob("usericon*.png")):
             p.unlink()
         manifest.pop("usericon", None)
+    elif what == "oemlogo":
+        for ext in ("bmp","png"):
+            q=d/f"oem-logo.{ext}"
+            if q.exists(): q.unlink()
+        manifest.pop("oemlogo",None)
     elif what == "screensaver":
         p = d / "screensaver.scr"
         if p.exists():
@@ -743,7 +752,7 @@ def clear_extra(data_dir, what):
         manifest["screensaver"] = {"set": False, "mode": "off",
                                    "timeout_min": 10}
     else:
-        raise ValueError("Clear what: usericon or screensaver.")
+        raise ValueError("Clear what: usericon, oemlogo or screensaver.")
     _save_manifest(data_dir, manifest)
     return slot_status(data_dir)
 
@@ -754,7 +763,9 @@ def extra_status(data_dir):
     icon = dict(manifest.get("usericon") or {})
     icon_set = (d / "usericon.png").exists()
     scr = dict(manifest.get("screensaver") or {})
+    logo=dict(manifest.get("oemlogo") or {})
     return {
+        "oemlogo":{"set":(d/"oem-logo.bmp").exists(),"source":logo.get("source") or {},"origin":logo.get("origin",""),"preview":"/api/preinstall/image?slot=oemlogo&fmt=png","updated":logo.get("updated",0),"warnings":logo.get("warnings") or [],"bundle_path":"KirraPreInstall/assets/oem-logo.bmp","windows_path":r"C:\Windows\System32\oem-logo.bmp","defaults":BRANDING_DEFAULTS},
         "usericon": {"set": icon_set, "source": icon.get("source") or {},
                      "origin": icon.get("origin", ""),
                      "sizes": list(ICON_SIZES),
@@ -786,6 +797,14 @@ def extra_bundle_files(data_dir):
         blob = (d / "usericon.png").read_bytes()
         out["sources/$OEM$/$1/ProgramData/Microsoft/User Account Pictures/user.png"] = blob
         out["sources/$OEM$/$1/ProgramData/Microsoft/User Account Pictures/guest.png"] = blob
+    if (d / "oem-logo.bmp").exists():
+        blob=(d/"oem-logo.bmp").read_bytes()
+        out["KirraPreInstall/assets/oem-logo.bmp"]=blob
+        out["sources/$OEM$/$1/KirraDeploy/assets/oem-logo.bmp"]=blob
+        out["sources/$OEM$/$$/System32/oem-logo.bmp"]=blob
+        out["KirraBranding/oem-logo.bmp"]=blob
+    if (d / "oem-logo.png").exists():
+        out["KirraPreInstall/assets/oem-logo.png"]=(d/"oem-logo.png").read_bytes()
     if (d / "screensaver.scr").exists():
         blob = (d / "screensaver.scr").read_bytes()
         out["KirraPreInstall/assets/screensaver.scr"] = blob
@@ -859,3 +878,21 @@ def first_boot_extra_lines(screensaver=None):
         "} else { Write-Host 'No usericon.png found - account picture unchanged' }",
     ]
     return lines
+
+
+def _bmp_encode_rgb(w,h,rows):
+    stride=((w*3+3)//4)*4; pad=b"\0"*(stride-w*3)
+    body=b"".join(b"".join(bytes((row[x*3+2],row[x*3+1],row[x*3])) for x in range(w))+pad for row in reversed(rows))
+    return b"BM"+struct.pack("<IHHI",54+len(body),0,0,54)+struct.pack("<IiiHHIIiiII",40,w,h,1,24,0,len(body),2835,2835,0,0)+body
+
+def process_oem_logo(data,name="",progress=None,force_pure=False):
+    """Any image -> square 256x256 OEM logo BMP (+PNG preview), auto."""
+    icon=process_user_icon(data,name,progress,force_pure)
+    png=icon["sizes"][256]; w,h,rows=_png_decode_rgb(png)
+    return {"bmp":_bmp_encode_rgb(w,h,rows),"png":png,"engine":icon["engine"],"source":icon["source"],"warnings":icon["warnings"],"width":256,"height":256}
+
+def save_oem_logo(data_dir,processed,origin="this computer"):
+    d=assets_dir(data_dir); d.mkdir(parents=True,exist_ok=True)
+    (d/"oem-logo.bmp").write_bytes(processed["bmp"]); (d/"oem-logo.png").write_bytes(processed["png"])
+    m=_load_manifest(data_dir); m["oemlogo"]={"set":True,"origin":origin,"source":processed["source"],"engine":processed["engine"],"warnings":processed["warnings"],"updated":int(time.time())}
+    _save_manifest(data_dir,m); return slot_status(data_dir)

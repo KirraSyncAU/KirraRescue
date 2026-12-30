@@ -10,7 +10,7 @@ Arizrah. MIT. Copyright contact: KirraSyncAU@gmail.com
 """
 import json, os, pathlib, platform, subprocess, urllib.request, webbrowser
 
-VERSION = "0.5.9"
+VERSION = "0.6.0"
 APP = "KirraRescue"
 LOCAL_URL = "http://127.0.0.1:8772/"
 GITHUB = "https://github.com/KirraSyncAU/KirraRescue"

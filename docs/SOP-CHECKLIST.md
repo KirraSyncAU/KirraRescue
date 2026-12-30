@@ -52,3 +52,8 @@ before reporting ready. Screenshot each main tab into
 ## Screenshots
 - [x] 33 screenshots: every tab + every Pre-Install section + mobile in `docs/screenshots/` (headless Chromium, local temp-data instance, no secrets), each embedded in [HELP.md](HELP.md)
 ![Dashboard](screenshots/01-dashboard.png)
+
+- [x] Login/setup SOP: password eye show/hide every field, confirm + strength, Essential Eight card, favicon, theme + fixed status colours, guide, Help→About, recovery/2FA (31 Dec 2026 audit)
+- [x] Card/list view toggle in header — ▦ Cards default
+      (Deploy Customize style), ☰ List compact, persisted
+      per browser; every card section follows it

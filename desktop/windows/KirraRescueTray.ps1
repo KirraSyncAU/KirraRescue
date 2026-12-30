@@ -10,14 +10,15 @@
 param(
   [string]$InstallDir = "",
   [string]$DataDir = "",
-  [switch]$Portable
+  [switch]$Portable,
+  [switch]$Open
 )
 if (-not $InstallDir) { $InstallDir = Split-Path $PSCommandPath -Parent }
 if (-not $DataDir) {
   if ($Portable) { $DataDir = Join-Path $InstallDir "data" }
   else { $DataDir = Join-Path $env:ProgramData "KirraRescue" }
 }
-$script:Version = "0.5.9"
+$script:Version = "0.6.9"
 try { $vf = Join-Path $InstallDir "VERSION"
       if (Test-Path $vf) { $script:Version = (Get-Content $vf -Raw).Trim() } } catch {}
 New-Item -ItemType Directory -Force $DataDir | Out-Null
@@ -25,7 +26,7 @@ $logFile = Join-Path $DataDir "kirrarescue-tray.log"
 $cfgFile = Join-Path $DataDir "tray-config.json"
 trap { "$(Get-Date -Format o) $_" | Add-Content $logFile; continue }
 $script:mutex = New-Object System.Threading.Mutex($false, "KirraRescueTray")
-if (-not $script:mutex.WaitOne(0)) { exit 0 }
+$script:AlreadyRunning = -not $script:mutex.WaitOne(0)
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, Microsoft.VisualBasic
 $iconPath = Join-Path $InstallDir "kirrarescue.ico"
 $LocalUrl = "http://127.0.0.1:8772/"
@@ -72,10 +73,11 @@ function Find-Python {
   foreach ($name in @("pythonw.exe", "python.exe")) {
     $c = Get-Command $name -ErrorAction SilentlyContinue
     if ($c -and $c.Source -notlike "*WindowsApps*") { return $c.Source } }
-  foreach ($d in @("$env:LOCALAPPDATA\Programs\Python\Python312",
-                   "$env:ProgramFiles\Python312")) {
+  foreach ($v in @("314","313","312","311")) {
+   foreach ($d in @("$env:LOCALAPPDATA\Programs\Python\Python$v",
+                   "$env:ProgramFiles\Python$v")) {
     $cand = Join-Path $d "pythonw.exe"
-    if (Test-Path $cand) { return $cand } }
+    if (Test-Path $cand) { return $cand } } }
   return "" }
 function Start-Local([switch]$Elevate) {
   if (-not $Portable) {
@@ -90,13 +92,37 @@ function Start-Local([switch]$Elevate) {
     Show-Msg "KirraRescue" "Python 3.12 not found - local service needs it. Install: winget install -e --id Python.Python.3.12  (or use Connect to server, no Python needed)."
     return }
   $env:KIRRARESCUE_DATA = $DataDir
+  if ($Portable) { $env:KIRRARESCUE_PORTABLE = "1" }
+  "$(Get-Date -Format o) start-local py=$py app=$app data=$DataDir elevate=$Elevate" | Add-Content $logFile
   if ($Elevate) {
     # Elevate ONLY for raw disk access (PhysicalDrive image/clone/recovery).
     Start-Process $py -Verb RunAs -ArgumentList "`"$app`" --port 8772" -WorkingDirectory $InstallDir -WindowStyle Hidden
     Show-Msg "KirraRescue" "Local Rescue service starting as admin on $LocalUrl (accept the admin prompt)." }
   else {
-    Start-Process $py -ArgumentList "`"$app`" --port 8772" -WorkingDirectory $InstallDir -WindowStyle Hidden
+    $errLog = Join-Path $DataDir "kirrarescue-service.err.log"
+    Start-Process $py -ArgumentList "`"$app`" --port 8772" -WorkingDirectory $InstallDir -WindowStyle Hidden -RedirectStandardError $errLog
     Show-Msg "KirraRescue" "Local Rescue service starting on $LocalUrl (no admin - browse/Pre-Install/ISO work; use admin item for raw disks)." } }
+function Wait-LocalHealth([int]$Seconds = 30) {
+  for ($i = 0; $i -lt ($Seconds * 2); $i++) {
+    if (Local-Running) { return $true }
+    Start-Sleep -Milliseconds 500 }
+  return (Local-Running) }
+function Open-KirraRescue {
+  # Local mode: start service first and WAIT for /health before opening
+  # browser, so user never lands on 404/connection-refused (31 Dec 2026).
+  $c = Load-Cfg
+  if ($c.mode -ne "remote") {
+    if (-not (Local-Running)) {
+      Show-Msg "KirraRescue" "Starting local Rescue service, waiting for it to answer..."
+      Start-Local
+      if (-not (Wait-LocalHealth 30)) {
+        "$(Get-Date -Format o) open: local health timeout" | Add-Content $logFile
+        [System.Windows.Forms.MessageBox]::Show(
+          "KirraRescue local service did not answer at $LocalUrl.`n`nCheck the logs in:`n$DataDir`n(kirrarescue-tray.log and kirrarescue-service.err.log)`n`nOr right-click the tray icon and choose 'Start local Rescue service (admin - raw disks)'.",
+          "KirraRescue did not open") | Out-Null
+        return } } }
+  "$(Get-Date -Format o) open: $(Target-Url)" | Add-Content $logFile
+  Start-Process (Target-Url) }
 function Stop-Local {
   $svc = $null
   if (-not $Portable) { $svc = Get-Service KirraRescue -ErrorAction SilentlyContinue }
@@ -112,7 +138,7 @@ function Show-About {
   [System.Windows.Forms.MessageBox]::Show($text, "About KirraRescue") | Out-Null }
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $add = { param($label, $action) $i = $menu.Items.Add($label); $i.Add_Click($action) }
-& $add "Open KirraRescue" { Start-Process (Target-Url) }
+& $add "Open KirraRescue" { Open-KirraRescue }
 & $add "Status" { Show-Msg "KirraRescue status" (Health) }
 & $add "Connect to KirraNAS / Rescue server..." {
   $c = Load-Cfg
@@ -138,10 +164,16 @@ $add = { param($label, $action) $i = $menu.Items.Add($label); $i.Add_Click($acti
   try { $script:mutex.ReleaseMutex() } catch {}
   [System.Windows.Forms.Application]::Exit() }
 $notify.ContextMenuStrip = $menu
-$notify.Add_DoubleClick({ Start-Process (Target-Url) })
-"$(Get-Date -Format o) tray started pid=$PID user=$env:USERNAME" | Add-Content $logFile
+$notify.Add_DoubleClick({ Open-KirraRescue })
+"$(Get-Date -Format o) tray started pid=$PID user=$env:USERNAME alreadyRunning=$script:AlreadyRunning open=$Open" | Add-Content $logFile
+if ($script:AlreadyRunning) {
+  # Shortcut clicked while tray already running (often hidden near clock):
+  # open the portal instead of exiting silently (portal-not-open bug).
+  if ($Open) { Open-KirraRescue }
+  $notify.Visible = $false; $notify.Dispose(); exit 0 }
 Show-Msg "KirraRescue" "Tray icon running. If hidden, click the ^ arrow near the clock and drag KirraRescue out."
 $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 15000
 $timer.Add_Tick({ try { $notify.Icon = Get-KirraIcon; $notify.Visible = $true } catch {} })
 $timer.Start()
+if ($Open) { Open-KirraRescue }
 [System.Windows.Forms.Application]::Run()

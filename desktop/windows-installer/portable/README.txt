@@ -44,3 +44,4 @@ server/NAS folder, network/cloud remote) and can create a bootable
 custom ISO from it (autounattend + Debloat + drivers/apps/branding).
 Rebuilding needs xorriso (NAS/Linux) or oscdimg from the Windows ADK;
 the app states tool requirements plainly before building.
+Portable opens straight in - NO login, local-only (127.0.0.1). Optional lock: Settings > Portable lock. Installed/NAS version keeps login + KirraNAS SSO.

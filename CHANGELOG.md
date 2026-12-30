@@ -1,4 +1,39 @@
+## 0.6.9 — 31 Dec 2026
+- Branding pre-populated KirraSyncAU (manufacturer, GitHub support URL, KirraSyncAU@gmail.com), model/phone optional; OEM logo browse/drag-drop any image auto square 256x256 BMP in bundle/ISO/autounattend.
+
+## 0.6.9 — 31 Dec 2026
+- SOP card/list view toggle in header (▦ Cards default like Deploy Customize / ☰ List compact), persisted per browser (kirra-view); all card sections follow it.
+
+## 0.6.7 — 31 Dec 2026
+- Post-Install 🩹 Patch applications: winget upgrade list pick (search, select all/none, version → available), patch picked or all, schedule daily/weekly automatic patching (KirraRescue-PatchApps task), patch report counts + logs/patch-report.json/.txt, KirraWatch policy same.
+
+## 0.6.6 — 31 Dec 2026
+- ⭐ Post-Install portable mode (any PC, no install): debloat/customise/
+  Essential Eight/KirraSecure/KirraWatch on already-installed Windows,
+  install allowed apps pick list + patch apps (winget), uninstall
+  detected apps (registry/Appx/winget, protected refused), Intune
+  hash/enrol/skip, restore point first, preview/download script/apply
+  with progress + transcript log.
+- KirraWatch agent action/policy push: same `kirra-postinstall` policy
+  JSON for patching + allowed install/uninstall, agent reports progress.
+- postinstall.py packaged in EXE/MSI/portable/.deb; Help section 9b.
+
+## 0.6.5
+- Password strength meter always visible on sign-in as well as setup/reset/change: empty-state hint with 12+ characters Essential Eight recommendation, live Weak-Excellent bar as you type; token/secret fields excluded. Login SOP test assertions added for the sign-in strength hint.
+
+## 0.6.4
+- Build SOP login audit: password show/hide eye on every password field, confirm + strength meter on setup/reset, Essential Eight recommendation card on login, recovery/2FA guide. All Kirra apps.
+
 # Changelog
+
+## 0.6.3 — 31 Dec 2026
+- Portal-not-open fix: Start-menu/portable shortcuts now pass -Open (start local service, wait /health, open browser); second tray launch opens portal instead of exiting silently on mutex; 'Open in browser' shortcut no longer opens URL without service; service stderr logged to kirrarescue-service.err.log; failure shows MessageBox with log path; Python 3.11-3.14 detection.
+
+## 0.6.2 — 31 Dec 2026
+- Windows local 404 fix: root aliases /index.html, /api/health; tray auto-starts local service and waits for health before opening browser. WiX one file per component explicit GUIDs.
+
+## 0.6.1 — 31 Dec 2026
+- account_recovery.py now packaged in EXE/MSI/portable installers (was missing, recovery silently disabled in installed app). BuildKit source audit test added.
 
 ## 0.5.9 — KirraSecure agent MSI/update architecture + optional defaults
 - KirraSecure + KirraWatch agent: **optional, ticked by default** in

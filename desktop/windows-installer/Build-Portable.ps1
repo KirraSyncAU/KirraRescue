@@ -21,8 +21,8 @@ if (Test-Path $StageRoot) { Remove-Item $StageRoot -Recurse -Force }
 New-Item -ItemType Directory -Force (Join-Path $Stage "assets") | Out-Null
 New-Item -ItemType Directory -Force (Join-Path $Stage "data") | Out-Null
 
-$Modules = @("app.py", "recovery.py", "windows_engine.py", "boot_usb.py",
-             "storage_module.py", "preinstall.py", "preinstall_images.py", "preinstall_drivers.py", "preinstall_kirraapps.py", "preinstall_essential8.py", "preinstall_kirrasecure.py", "image_restore.py",
+$Modules = @("app.py", "account_recovery.py", "recovery.py", "windows_engine.py", "boot_usb.py",
+             "storage_module.py", "preinstall.py", "preinstall_images.py", "preinstall_drivers.py", "preinstall_kirraapps.py", "preinstall_essential8.py", "preinstall_kirrasecure.py", "postinstall.py", "image_restore.py",
              "browse_sources.py", "windows_iso.py", "portable_package.py")
 foreach ($m in $Modules) {
   $src = Join-Path $Root $m
@@ -37,6 +37,7 @@ Copy-Item (Join-Path $Root "LICENSE") $Stage
 Copy-Item (Join-Path $Root "VERSION") $Stage
 Copy-Item (Join-Path $Here "portable\Start-KirraRescue.cmd") $Stage
 Copy-Item (Join-Path $Here "portable\README.txt") $Stage
+Set-Content (Join-Path $Stage "portable.flag") "portable: no login, local-only 127.0.0.1, data beside folder (optional lock in Settings)"
 Set-Content -Path (Join-Path $Stage "data\README.txt") -Value @"
 KirraRescue portable data lives here, beside the app folder:
 config.json (hashed login), journal, exports, rclone.conf (0600-style
@@ -53,7 +54,7 @@ foreach ($rel in $Required) {
   if (-not (Test-Path (Join-Path $Stage $rel))) { throw "Portable audit missing: $rel" }
 }
 $StartText = Get-Content (Join-Path $Stage "Start-KirraRescue.cmd") -Raw
-foreach ($needle in @("data", "KirraRescueTray.ps1", "KIRRARESCUE_DATA", "-Portable")) {
+foreach ($needle in @("data", "KirraRescueTray.ps1", "KIRRARESCUE_DATA", "-Portable", "KIRRARESCUE_PORTABLE")) {
   if ($StartText -notmatch [regex]::Escape($needle)) {
     throw "Portable audit: Start-KirraRescue.cmd missing $needle wiring" }
 }

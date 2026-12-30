@@ -2,7 +2,7 @@
 <!-- KirraRescue Desktop MSI (WiX 5). Build: Build-All.cmd
      User download is Setup EXE / MSI / Portable ZIP, never a build kit. -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="KirraRescue" Manufacturer="KirraSyncAU" Version="0.5.9"
+  <Package Name="KirraRescue" Manufacturer="KirraSyncAU" Version="0.6.9"
            UpgradeCode="7c4e2a91-3b6d-4f08-9e51-2a91c4e73b6e" Scope="perMachine">
     <MajorUpgrade DowngradeErrorMessage="A newer KirraRescue is already installed." />
     <MediaTemplate EmbedCab="yes" />
@@ -12,19 +12,70 @@
       <Directory Id="INSTALLDIR" Name="KirraRescue">
         <Component Id="TrayFiles" Guid="7c4e2a91-3b6d-4f08-9e51-2a91c4e73b70">
           <File Source="..\windows\KirraRescueTray.ps1" />
+        </Component>
+        <Component Id="TrayFiles2" Guid="da6cda8f-03ad-54aa-b7c6-b81ac2aff1b5">
           <File Source="kirrarescue.ico" />
+        </Component>
+        <Component Id="TrayFiles3" Guid="c504e923-d829-5e60-8fb8-947a30a176ff">
           <File Source="..\..\app.py" />
+        </Component>
+        <Component Id="TrayFiles4" Guid="3267dc55-d746-50ed-815b-3c349ae5a80e">
+          <File Source="..\..\account_recovery.py" />
+        </Component>
+        <Component Id="TrayFiles5" Guid="8730cbcd-5390-5c53-8304-ee58ddda48d3">
           <File Source="..\..\recovery.py" />
+        </Component>
+        <Component Id="TrayFiles6" Guid="9db55c5f-7277-504d-ae0d-ee825dcf2168">
           <File Source="..\..\windows_engine.py" />
-          <File Source="..\..\preinstall.py" /><File Source="..\..\preinstall_images.py" /><File Source="..\..\preinstall_drivers.py" /><File Source="..\..\preinstall_kirraapps.py" /><File Source="..\..\preinstall_essential8.py" /><File Source="..\..\preinstall_kirrasecure.py" /><File Source="..\..\image_restore.py" />
-          <File Source="..\..\browse_sources.py" /><File Source="..\..\windows_iso.py" />
-          <File Source="..\..\portable_package.py" /><File Source="..\..\storage_module.py" />
+        </Component>
+        <Component Id="TrayFiles7" Guid="cdee9fd6-1d94-5977-af97-5842f86efd20">
+          <File Source="..\..\preinstall.py" />
+        </Component>
+        <Component Id="TrayFiles8" Guid="e447c0c1-6721-5efb-bc57-5dc3e3c54a99">
+          <File Source="..\..\preinstall_images.py" />
+        </Component>
+        <Component Id="TrayFiles9" Guid="95507c5d-ff62-569f-8516-25bd88e091a2">
+          <File Source="..\..\preinstall_drivers.py" />
+        </Component>
+        <Component Id="TrayFiles10" Guid="8ae7efe7-1a62-5ce3-b5fd-b5cb6de03950">
+          <File Source="..\..\preinstall_kirraapps.py" />
+        </Component>
+        <Component Id="TrayFiles11" Guid="bb00a13b-331d-5b6c-b486-09cf2d854e20">
+          <File Source="..\..\preinstall_essential8.py" />
+        </Component>
+        <Component Id="TrayFiles12" Guid="318b2ca7-7c68-59f9-aa13-a019fa46a4d2">
+          <File Source="..\..\preinstall_kirrasecure.py" />
+        </Component>
+        <Component Id="TrayFiles20" Guid="3f8a1c52-9d47-4b6e-a021-7e5c9d84f610">
+          <File Source="..\..\postinstall.py" />
+        </Component>
+        <Component Id="TrayFiles13" Guid="6bb009f4-6394-5080-ad34-3fcc09cb419e">
+          <File Source="..\..\image_restore.py" />
+        </Component>
+        <Component Id="TrayFiles14" Guid="85a5e96e-2b51-573a-9367-01f4540db717">
+          <File Source="..\..\browse_sources.py" />
+        </Component>
+        <Component Id="TrayFiles15" Guid="9f33d6ed-3996-5a73-884f-5d9b2fdb6bac">
+          <File Source="..\..\windows_iso.py" />
+        </Component>
+        <Component Id="TrayFiles16" Guid="704dd854-c7b3-5112-b22d-05fdefa00233">
+          <File Source="..\..\portable_package.py" />
+        </Component>
+        <Component Id="TrayFiles17" Guid="58f54bb0-7735-5946-b14c-e8a0265c2b99">
+          <File Source="..\..\storage_module.py" />
+        </Component>
+        <Component Id="TrayFiles18" Guid="7d544983-92c2-53d7-952f-2fbc7d18ef1a">
           <File Source="..\..\VERSION" />
+        </Component>
+        <Component Id="TrayFiles19" Guid="b51c6426-76ac-5f1c-a73f-414dfcf98a81">
           <File Source="..\..\LICENSE" />
         </Component>
         <Directory Id="AssetsDir" Name="assets">
           <Component Id="AssetFiles" Guid="7c4e2a91-3b6d-4f08-9e51-2a91c4e73b71">
-            <File Source="..\..\assets\icon.png" /><File Source="..\..\assets\boot-icon.png" />
+            <File Source="..\..\assets\icon.png" />
+          </Component>
+          <Component Id="AssetFiles2" Guid="d97c8fe5-5c9e-5e57-b1a8-7b5a99d020b0">
+            <File Source="..\..\assets\boot-icon.png" />
           </Component>
         </Directory>
       </Directory>
@@ -47,7 +98,7 @@
         <RemoveFolder Id="RemoveMenuDir" On="uninstall" /><RegistryValue Root="HKCU" Key="Software\KirraSyncAU\KirraRescue" Name="installed" Type="integer" Value="1" KeyPath="yes" />
       </Component></Directory></StandardDirectory>
     <Feature Id="Main" Title="KirraRescue" Level="1">
-      <ComponentRef Id="TrayFiles" /><ComponentRef Id="AssetFiles" />
+      <ComponentRef Id="TrayFiles" /><ComponentRef Id="TrayFiles19" /><ComponentRef Id="TrayFiles20" /><ComponentRef Id="TrayFiles18" /><ComponentRef Id="TrayFiles17" /><ComponentRef Id="TrayFiles16" /><ComponentRef Id="TrayFiles15" /><ComponentRef Id="TrayFiles14" /><ComponentRef Id="TrayFiles13" /><ComponentRef Id="TrayFiles12" /><ComponentRef Id="TrayFiles11" /><ComponentRef Id="TrayFiles10" /><ComponentRef Id="TrayFiles9" /><ComponentRef Id="TrayFiles8" /><ComponentRef Id="TrayFiles7" /><ComponentRef Id="TrayFiles6" /><ComponentRef Id="TrayFiles5" /><ComponentRef Id="TrayFiles4" /><ComponentRef Id="TrayFiles3" /><ComponentRef Id="TrayFiles2" /><ComponentRef Id="AssetFiles" /><ComponentRef Id="AssetFiles2" />
       <ComponentRef Id="DataFolder" /><ComponentRef Id="TrayAutostart" /><ComponentRef Id="MenuShortcut" />
     </Feature>
   </Package>

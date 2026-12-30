@@ -9,13 +9,15 @@ rem                                  (image / clone / recovery / wipe)
 setlocal EnableExtensions
 cd /d "%~dp0"
 set "KIRRARESCUE_DATA=%~dp0data"
+set "KIRRARESCUE_PORTABLE=1"
+rem Portable = no login, local-only 127.0.0.1. Optional lock: Settings > Portable lock.
 if not exist "%KIRRARESCUE_DATA%" mkdir "%KIRRARESCUE_DATA%"
 if /i "%~1"=="admin" goto :admin
 echo Starting KirraRescue portable tray (no admin needed for browse,
 echo Pre-Install, ISO browse/export and custom ISO)...
-start "" powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0KirraRescueTray.ps1" -Portable -InstallDir "%~dp0" -DataDir "%KIRRARESCUE_DATA%"
+start "" powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0KirraRescueTray.ps1" -Portable -InstallDir "%~dp0" -DataDir "%KIRRARESCUE_DATA%" -Open
 echo Tray icon is near the clock (click the ^ arrow if hidden).
-echo Right-click tray - Start local Rescue service, then Open KirraRescue.
+echo Portal opens in your browser once the local service answers.
 exit /b 0
 :admin
 net session >nul 2>nul
@@ -25,5 +27,5 @@ if %errorlevel% neq 0 (
   exit /b
 )
 echo Starting KirraRescue portable as Administrator (raw-disk mode).
-start "" powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0KirraRescueTray.ps1" -Portable -InstallDir "%~dp0" -DataDir "%KIRRARESCUE_DATA%"
+start "" powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0KirraRescueTray.ps1" -Portable -InstallDir "%~dp0" -DataDir "%KIRRARESCUE_DATA%" -Open
 exit /b 0

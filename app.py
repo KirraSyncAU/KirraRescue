@@ -13,11 +13,29 @@ import subprocess, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
 
-VERSION = "0.6.0"
+VERSION = "0.6.10"
 PORT = 8772
+
+# Portable mode (Rasel 31 Dec 2026): portable = NO login, local-only.
+# Installed/NAS keeps own login + KirraNAS SSO. Optional lock in Settings
+# (config portable_lock / env KIRRARESCUE_PORTABLE_LOCK=1) restores login even
+# portable. No-login only ever for loopback clients on a loopback bind.
+APP_DIR = pathlib.Path(__file__).resolve().parent
+PORTABLE = (os.environ.get("KIRRARESCUE_PORTABLE") == "1"
+            or os.environ.get("KIRRA_PORTABLE") == "1"
+            or "--portable" in __import__("sys").argv
+            or (APP_DIR / "portable.flag").exists())
+def portable_lock():
+    return bool(PORTABLE and (os.environ.get("KIRRARESCUE_PORTABLE_LOCK") == "1"
+                or os.environ.get("KIRRA_PORTABLE_LOCK") == "1"
+                or load_cfg().get("portable_lock")))
+def portable_no_login():
+    return bool(PORTABLE and not portable_lock())
+def _loopback(addr):
+    return str(addr) in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 _DEFAULT_DATA = (pathlib.Path(os.environ.get("ProgramData", "C:\\ProgramData")) / "KirraRescue"
                  if os.name == "nt" else pathlib.Path("/srv/kirra-apps/kirrarescue"))
-DATA = pathlib.Path(os.environ.get("KIRRARESCUE_DATA", str(_DEFAULT_DATA)))
+DATA = pathlib.Path(os.environ.get("KIRRARESCUE_DATA") or (str(APP_DIR / "data") if PORTABLE else str(_DEFAULT_DATA)))
 try:
     DATA.mkdir(parents=True, exist_ok=True)
 except OSError:
@@ -89,6 +107,10 @@ try:
     import preinstall_kirrasecure as _ks
 except Exception:
     _ks = None
+try:
+    import postinstall as _post
+except Exception:
+    _post = None
 PLAN_QUEUE = _store.PlanQueue() if _store else None
 IS_WINDOWS = os.name == "nt"
 
@@ -654,9 +676,24 @@ pre{white-space:pre-wrap;word-break:break-word}
 #topmenu{flex-wrap:nowrap;overflow-x:auto;top:60px;padding:6px 8px;-webkit-overflow-scrolling:touch}
 #topmenu button{flex:none;padding:7px 12px}
 main{padding:12px}header{flex-wrap:wrap;min-height:60px;padding:8px 12px}}
+
+/* SOP card/list view toggle (Rasel 31 Dec 2026): cards default, list compact, persisted */
+#viewsel{padding:5px;border-radius:999px}
+.togglegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin:8px 0}
+.togglecard{background:var(--surface2,var(--bg));border:1px solid var(--border,var(--surface3));border-radius:14px;padding:12px;display:block;cursor:pointer}
+.togglecard:has(input:checked){border-color:var(--status-good,#22c55e);background:var(--good-bg,rgba(34,197,94,.14))}
+.togglecard small{display:block;margin-top:4px}
+body[data-view=list] .grid,body[data-view=list] .togglegrid,body[data-view=list] .filegrid,body[data-view=list] .gauges{grid-template-columns:minmax(0,1fr);gap:6px}
+body[data-view=list] .togglecard,body[data-view=list] .diskcard,body[data-view=list] .filecard,body[data-view=list] .gauge{padding:7px 12px;border-radius:10px;text-align:left}
+body[data-view=list] .togglecard small{display:inline;margin:0 0 0 8px}
+body[data-view=list] .card{padding:10px 14px;margin:8px 0}
+body[data-view=list] .diskicon{font-size:20px}
+body[data-view=list] .donut{width:44px;height:44px;font-size:10px}
+body[data-view=list] .donut b{width:32px;height:32px}
+body[data-view=list] .gauge .big{font-size:18px;display:inline;margin-right:8px}
 </style></head><body>
 <header><img src="/icon.png" alt="KirraRescue shield"><div><b>KirraRescue</b> <span class="muted ver" title="Help → About" onclick="show('help')">v__VER__</span><div class=muted>Rescue any machine — read-only first, no subscription</div></div>
-<span style="margin-left:auto" id=who></span><label class=chip title="App theme — status colours stay green/yellow/red/blue in every theme">🎨 Theme <select id=themesel aria-label="Theme" onchange="setTheme(this.value)"><option value=kirra>Kirra Purple</option><option value=dark>Dark</option><option value=light>Light</option><option value=midnight>Midnight</option><option value=teal>Teal</option></select></label><label class=chip title="Beginner shows teaching guides; Advanced shows expert tools"><input type=checkbox id=modeadv onchange="setMode(this.checked)"> Advanced mode</label><button class=btn onclick="logout()">Logout</button></header>
+<span style="margin-left:auto" id=who></span><label class=chip title="App theme — status colours stay green/yellow/red/blue in every theme">🎨 Theme <select id=themesel aria-label="Theme" onchange="setTheme(this.value)"><option value=kirra>Kirra Purple</option><option value=dark>Dark</option><option value=light>Light</option><option value=midnight>Midnight</option><option value=teal>Teal</option></select></label><label class=chip title="Card view (default, like Deploy Customize) or compact list view — remembered on this browser">▦ View <select id=viewsel aria-label="Card or list view" onchange="setView(this.value)"><option value=cards>▦ Cards</option><option value=list>☰ List</option></select></label><label class=chip title="Beginner shows teaching guides; Advanced shows expert tools"><input type=checkbox id=modeadv onchange="setMode(this.checked)"> Advanced mode</label><button class=btn onclick="logout()">Logout</button></header>
 <nav id=topmenu aria-label="Main menu"></nav>
 <div id=layout><nav id=submenu aria-label="Section submenu"></nav><aside id=diskrail aria-label="Detected disks column"></aside><main id=main>Loading…</main></div>
 <div id=actionmenu style="display:none" role=dialog aria-label="Disk and partition actions"></div>
@@ -664,8 +701,10 @@ main{padding:12px}header{flex-wrap:wrap;min-height:60px;padding:8px 12px}}
 <div id=taskbar><span>🛡 KirraRescue</span><span id=taskjob class=muted>No jobs</span><div class=bar id=taskprog style="display:none"><i style="width:0%"></i><span></span></div><span id=pill class=muted style="margin-left:auto">Ready</span></div>
 <script>
 function setTheme(t){document.documentElement.dataset.theme=t;try{localStorage.setItem('kirra-theme',t)}catch(e){}const s=document.getElementById('themesel');if(s)s.value=t}
+function setView(v){v=(v=='list')?'list':'cards';document.body.dataset.view=v;try{localStorage.setItem('kirra-view',v)}catch(e){}const s=document.getElementById('viewsel');if(s)s.value=v}
+try{setView(localStorage.getItem('kirra-view')||'cards')}catch(e){setView('cards')}
 setTheme(document.documentElement.dataset.theme||'kirra');
-const TABS=[['dashboard','Dashboard'],['disks','Disks & Health'],['storage','Storage Pools'],['browse','Browse & Extract'],['recovery','Data Recovery'],['image','Image & Clone'],['windows','Windows Tools'],['bootusb','Boot USB'],['preinstall','Pre-Install'],['logs','Log Viewer'],['integrations','Integrations'],['agent','⭐ Agent Actions'],['help','Help ?'],['settings','Settings']];
+const TABS=[['dashboard','Dashboard'],['disks','Disks & Health'],['storage','Storage Pools'],['browse','Browse & Extract'],['recovery','Data Recovery'],['image','Image & Clone'],['windows','Windows Tools'],['bootusb','Boot USB'],['preinstall','Pre-Install'],['postinstall','⭐ Post-Install'],['logs','Log Viewer'],['integrations','Integrations'],['agent','⭐ Agent Actions'],['help','Help ?'],['settings','Settings']];
 let cur='dashboard',DISKS=[],EXPERT=false,DISKSIG='',SEL='',LISTVIEW=false,QUEUE=[];
 const WHERE='Disks shown are attached to the machine running the KirraRescue service: NAS-attached disks when connected to a KirraNAS/Rescue server, this computer internal + USB disks in local tray mode. Plug in a USB disk and it appears here automatically.';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -687,6 +726,7 @@ image:[['⭐ Restore from image','sec-restore'],['Image a disk','sec-image'],['C
 windows:[['⭐ Windows Tools','sec-windows'],['🪟 Customisation','sec-win-customize'],['⭐ Debloat','sec-win-debloat'],['Privacy/AI','sec-win-privacy'],['Optimize','sec-win-optimize'],['Customize Theme/Taskbar/Wallpaper','sec-win-appearance'],['🖼 Wallpaper/Lock/Logon','sec-win-images'],['Region/Locale','sec-win-region'],['Accounts/OOBE','sec-win-accounts'],['Apps/WinGet','sec-win-apps'],['🧩 Drivers','sec-win-drivers'],['Branding','sec-win-branding'],['🛡 Essential Eight','sec-win-essential8'],['🧱 KirraSecure Firewall','sec-win-kirrasecure']],
 bootusb:[['⭐ 1 Detect USB','boot-step1'],['2 Select USB','boot-step2'],['3 Create KirraBoot','boot-step3'],['4 Add ISO','boot-step4'],['5 Boot menu','boot-step5']],
 preinstall:[['⭐ Pre-Install Checklist','sec-pre'],['Computer name','sec-pre'],['⭐ Debloat','sec-pre-debloat'],['Privacy/AI','sec-pre-privacy'],['Optimize','sec-pre-optimize'],['Customize Theme/Taskbar/Wallpaper','sec-pre-appearance'],['🖼 Wallpaper/Lock/Logon','sec-pre-images'],['Region/Locale','sec-pre-region'],['Accounts/OOBE','sec-pre-accounts'],['Intune hash','sec-pre-intune'],['Apps/WinGet','sec-pre-apps'],['🧩 Drivers','sec-pre-drivers'],['Branding','sec-pre-branding'],['🛡 Essential Eight','sec-pre-essential8'],['🧱 KirraSecure Firewall','sec-pre-kirrasecure'],['💿 Windows ISO Browse','sec-pre-iso'],['📤 Export destination','sec-pre-export'],['🛡 Create custom ISO','sec-pre-custom-iso'],['Summary','sec-pre-summary']],
+postinstall:[['⭐ Post-Install portable','sec-post'],['⭐ Debloat / Customise','sec-post-apply'],['⬇ Install allowed apps','sec-post-install'],['🩹 Patch applications','sec-post-patch'],['🗑 Uninstall apps','sec-post-uninstall'],['🔑 Intune enrol/hash','sec-post-intune'],['📡 KirraWatch policy','sec-post-watch'],['▶ Apply / progress','sec-post-run']],
 logs:[['⭐ Log Viewer','sec-logs'],['Errors','sec-logs']],integrations:[['⭐ Integrations','sec-int'],['Agent token','sec-int'],['Downloads','dl']],
 agent:[['⭐ Agent Actions','sec-agent']],help:[['⭐ Help','sec-help'],['About','sec-help']],settings:[['⭐ Settings','sec-set'],['ACL','sec-set'],['🔑 Account security','sec-account']]};
 const RAIL_TABS=['dashboard','disks','storage','browse','recovery','image','windows','bootusb','preinstall'];
@@ -701,6 +741,82 @@ async function logout(){await api('/api/logout','POST',{});location.reload()}
 
 function setMode(adv){document.body.classList.toggle('advanced',adv);EXPERT=adv;
  toast(adv?'Advanced mode: expert tools shown':'Beginner mode: guides shown, expert tools hidden')}
+
+
+/* Build SOP: in-app modal instead of browser alert/confirm/prompt */
+function kirraModal(html){return new Promise(res=>{document.querySelectorAll('.kirra-modal').forEach(e=>e.remove());
+ const w=document.createElement('div');w.className='kirra-modal';w.setAttribute('role','dialog');w.setAttribute('aria-modal','true');
+ w.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;z-index:9999;padding:16px';
+ w.innerHTML=`<div class=card style="max-width:520px;width:100%;max-height:88vh;overflow:auto;text-align:left">${html}</div>`;
+ document.body.appendChild(w);const f=w.querySelector('button,input');if(f)f.focus();res(w)})}
+function kirraClose(v){const w=document.querySelector('.kirra-modal');if(w)w.remove();return v}
+async function kirraAlert(msg){msg=String(msg??'');
+ const codes=msg.match(/[A-Z0-9]{4,}-[A-Z0-9]{4,}(?:-[A-Z0-9]{4,})*/g);
+ if(/recovery codes/i.test(msg)&&codes&&codes.length>=3)return kirraRecoveryModal(codes,msg);
+ const w=await kirraModal(`<h3>ℹ️ Kirra</h3><p style="white-space:pre-wrap">${esc(msg)}</p>
+ <button class=btn id=kmOk>OK</button>`);
+ return new Promise(r=>{w.querySelector('#kmOk').onclick=()=>{kirraClose();r(true)}})}
+async function kirraRecoveryModal(codes,msg){
+ const w=await kirraModal(`<h3>🔑 Save your recovery codes</h3>
+ <p class=guide>🧭 Shown <b>ONCE</b> — each code works once if you forget your password or lose 2FA. No backdoor, no default password.</p>
+ <pre id=kmCodes style="font-size:16px;line-height:1.7">${codes.join(String.fromCharCode(10))}</pre>
+ <p><button class=btn id=kmMask>🙈 Hide codes</button>
+ <button class=btn id=kmCopy>📋 Copy</button>
+ <button class=btn id=kmDl>⬇️ Download .txt</button>
+ <button class=btn id=kmPrint>🖨 Print</button></p>
+ <label class=chip><input type=checkbox id=kmSaved> I have saved these recovery codes</label>
+ <p><button class=btn id=kmOk disabled>Continue</button></p>`);
+ let masked=false;const pre=w.querySelector('#kmCodes');
+ w.querySelector('#kmMask').onclick=e=>{masked=!masked;
+  pre.textContent=masked?codes.map(c=>'••••-••••-••••').join(String.fromCharCode(10)):codes.join(String.fromCharCode(10));
+  e.target.textContent=masked?'👁 Show codes':'🙈 Hide codes'};
+ w.querySelector('#kmCopy').onclick=async()=>{await navigator.clipboard.writeText(codes.join(String.fromCharCode(10)));
+  w.querySelector('#kmCopy').textContent='✓ Copied'};
+ w.querySelector('#kmDl').onclick=()=>{const a=document.createElement('a');
+  a.href='data:text/plain;charset=utf-8,'+encodeURIComponent('Kirra recovery codes — keep private, each works once'+String.fromCharCode(10,10)+codes.join(String.fromCharCode(10)));
+  a.download='kirra-recovery-codes.txt';a.click()};
+ w.querySelector('#kmPrint').onclick=()=>{const p=window.open('','_blank');
+  p.document.write('<h1>Kirra recovery codes</h1><p>Keep private. Each code works once.</p><pre style="font-size:18px">'+codes.join(String.fromCharCode(10))+'</pre>');p.document.close();p.print()};
+ const ok=w.querySelector('#kmOk');
+ w.querySelector('#kmSaved').onchange=e=>ok.disabled=!e.target.checked;
+ return new Promise(r=>{ok.onclick=()=>{kirraClose();r(true)}})}
+async function kirraConfirm(msg){const w=await kirraModal(`<h3>⚠ Are you sure?</h3>
+ <p style="white-space:pre-wrap">${esc(String(msg))}</p>
+ <button class=btn id=kmYes>Yes, continue</button> <button class=btn id=kmNo>Cancel</button>`);
+ return new Promise(r=>{w.querySelector('#kmYes').onclick=()=>{kirraClose();r(true)};
+  w.querySelector('#kmNo').onclick=()=>{kirraClose();r(false)}})}
+async function kirraPrompt(msg){const w=await kirraModal(`<h3>✏️ Kirra</h3><p>${esc(String(msg))}</p>
+ <input id=kmIn style="width:100%"><p><button class=btn id=kmOk>OK</button>
+ <button class=btn id=kmNo>Cancel</button></p>`);
+ return new Promise(r=>{w.querySelector('#kmOk').onclick=()=>{const v=w.querySelector('#kmIn').value;kirraClose();r(v)};
+  w.querySelector('#kmNo').onclick=()=>{kirraClose();r(null)}})}
+
+/* Build SOP login: password eye + strength + Essential Eight (all Kirra apps) */
+function pwEyes(root){(root||document).querySelectorAll('input[type=password]:not([data-eye])').forEach(i=>{
+ i.dataset.eye=1;const w=document.createElement('span');
+ w.style.cssText='position:relative;display:inline-flex;vertical-align:middle';
+ i.parentNode.insertBefore(w,i);w.appendChild(i);i.style.paddingRight='38px';
+ const b=document.createElement('button');b.type='button';b.textContent='👁';b.title='Show/hide password';
+ b.setAttribute('aria-label','Show/hide password');b.className='pweye';
+ b.style.cssText='position:absolute;right:4px;top:50%;transform:translateY(-50%);margin:0;padding:2px 6px;background:transparent;border:0;cursor:pointer;font-size:15px';
+ b.onclick=()=>{i.type=i.type=='password'?'text':'password';b.textContent=i.type=='password'?'👁':'🙈';i.focus()};
+ w.appendChild(b);
+ if(!/token|secret/i.test((i.id||'')+' '+(i.placeholder||''))){ /* strength on setup/reset/change AND sign-in hint */
+  const m=document.createElement('div');m.className='pwstrength';m.setAttribute('aria-live','polite');
+  m.style.cssText='font-size:12px;margin:2px 0 6px';w.after(m);
+  const upd=()=>{const v=i.value;let s=0;if(v.length>=8)s++;if(v.length>=12)s++;
+   if(/[a-z]/.test(v)&&/[A-Z]/.test(v))s++;if(/\d/.test(v))s++;if(/[^A-Za-z0-9]/.test(v))s++;
+   const lab=['','Weak','Fair','Good','Strong','Excellent'][s];
+   const col=['#888','#e5484d','#f5a524','#f5d90a','#30a46c','#30a46c'][s];
+   m.innerHTML=v?`Password strength: <b style="color:${col}">${lab}</b> <span style="display:inline-block;width:90px;height:7px;background:#333;border-radius:4px;vertical-align:middle"><i style="display:block;height:7px;border-radius:4px;width:${s*20}%;background:${col}"></i></span> ${v.length<12?'— 12+ characters recommended (Essential Eight)':''}`:`Password strength: <b style="color:#888">—</b> <span style="display:inline-block;width:90px;height:7px;background:#333;border-radius:4px;vertical-align:middle"></span> 12+ characters recommended (Essential Eight)`};
+  i.addEventListener('input',upd);upd();}
+});}
+try{new MutationObserver(()=>pwEyes()).observe(document.body,{childList:true,subtree:true});
+document.addEventListener('DOMContentLoaded',()=>pwEyes());}catch(e){}
+function essential8Card(){return `<div class=card style="margin-top:12px;text-align:left"><h3>🛡 Essential Eight recommendation</h3>
+<p class=guide>🧭 <b>Recommended for every Kirra install:</b> strong unique password (12+), turn on <b>2FA</b> after first login, save recovery codes, keep updates on, use a separate admin account, restrict admin rights, application control, macro settings, user hardening and regular backups.</p>
+<p><span class="badge good">Good</span> <span class="badge caution">Caution</span> <span class="badge bad">Bad</span> <span class="badge info">Info</span> status colours stay the same in every theme.</p></div>`}
+
 function guide(txt){return `<div class=guide>🧭 <b>New here?</b> ${txt}</div>`}
 function dropZone(id,label,hint){return `<div class=dropzone id=${id} data-dropzone="${id}"
  ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')"
@@ -791,10 +907,10 @@ async function queuePlan(plan){const d=await api('/api/queue','POST',{action:'ad
  toast(d.error||'Queued — nothing has run yet. Remove from queue = undo.');if(cur=='storage')show('storage')}
 async function queueAct(action,id){const d=await api('/api/queue','POST',{action,id});
  toast(d.message||d.error||'Queue updated');show('storage')}
-async function queueApply(id){const confirm=prompt('Applying queued plan '+id+'. If it erases, type ERASE:')||'';
- const serial=prompt('Disk serial (only if asked on the plan):')||'';
+async function queueApply(id){const confirm=await kirraPrompt('Applying queued plan '+id+'. If it erases, type ERASE:')||'';
+ const serial=await kirraPrompt('Disk serial (only if asked on the plan):')||'';
  const d=await api('/api/queue','POST',{action:'apply',id,confirm,serial});
- alert(d.error||d.message);show('storage')}
+ kirraAlert(d.error||d.message);show('storage')}
 
 function hashRoute(){const h=location.hash.replace(/^#/,'').split('/');return TABS.some(x=>x[0]==h[0])?h:['dashboard','']}
 async function show(t,sec){cur=t;tabs();try{history.replaceState(null,'','#'+t+(sec?'/'+sec:''))}catch(e){}const m=$('#main');m.innerHTML=skeleton(t);renderRail();try{await showInner(t)}catch(e){m.innerHTML=loadErr(t,{error:e.message})}if(sec){const e=document.getElementById(sec);if(e)e.scrollIntoView({block:'start'})}}
@@ -936,7 +1052,7 @@ async function showInner(t){const m=$('#main');
   <div id=pexpout></div></div>
   <div class=card id=sec-pre-custom-iso style="border:2px solid #f2b63c"><h2>🛡 Create bootable custom Windows ISO</h2>
   ${guide('Given your Windows ISO + this checklist: autounattend, ⭐ Debloat, Privacy/AI, Optimize, Customize, Region, Accounts, Apps, Drivers, Branding — rebuilt bootable (BIOS + UEFI) with job progress and sha256 checksum.')}
-  <div>${(c.iso?c.iso.custom_options:[]).map(o=>`<label style="display:block"><input type=checkbox class=pcustopt value="${o.id}" ${o.default?'checked':''}> ${esc(o.label)} <span class=muted>${esc(o.needs)}</span></label>`).join('')}</div>
+  <div class=togglegrid>${(c.iso?c.iso.custom_options:[]).map(o=>`<label class=togglecard><input type=checkbox class=pcustopt value="${o.id}" ${o.default?'checked':''}> ${esc(o.label)} <span class=muted>${esc(o.needs)}</span></label>`).join('')}</div>
   <p>${tools.tools.map(t=>`<span class="chip ${t.found?'usb':'sys'}" title="${esc(t.purpose)} — ${esc(t.install)}">${t.found?'✓':'✗'} ${esc(t.label)}</span>`).join('')}</p>
   <p class=muted>${esc(tools.message)} Honest requirements: xorriso/genisoimage (NAS/Linux) or oscdimg/Windows ADK (Windows) to rebuild; DISM/wimlib only to service install.wim itself.</p>
   <button class=btn onclick="customIsoPlan()">👁 Preview custom ISO plan</button>
@@ -1098,8 +1214,51 @@ async function showInner(t){const m=$('#main');
   <button class=btn onclick="queueAct('clear',0)">Clear queue</button></div>`}
 async function storePlan(action,params){const d=await api('/api/storage/plan','POST',{action,params});
  const el=$('#storeplan');if(el)el.innerHTML=d.error?`<p class=bad>${esc(d.error)}</p>`:planHtml(d);
- if(d.error)alert(d.error)}
+ if(d.error)kirraAlert(d.error)}
 
+
+ if(t=='postinstall'){const c=await api('/api/postinstall');const pre=await api('/api/preinstall');PRECAT=pre;
+  m.innerHTML=`${guide('Portable on any PC, no install: debloat/customise/Essential Eight/KirraSecure/KirraWatch on the Windows already running, uninstall apps, Intune hash/enrol. Restore point first, preview, then Apply (UAC once).')}
+  <div class=card id=sec-post><h2>⭐ Post-Install — portable, any PC</h2>
+  <p class=muted>${esc(c.portable||'')} Config/data beside the portable folder in data\\.</p>
+  <p class=muted>${(c.guide||[]).map(esc).join('<br>')}</p>
+  <label><input type=checkbox id=postrestore checked> Create restore point first (recommended)</label></div>
+  <div id=sec-post-apply>${windowsCustomizeHtml('post',pre)}</div>
+  <div class=card id=sec-post-install><h2>⬇ Install allowed apps + patch</h2>
+  <p class=muted>Tick allowed apps to install (winget, silent). KirraWatch policy push uses this same allowed list — only ticked apps install, nothing else.</p>
+  <div class=gauges>${(c.allowed_apps||[]).map((x,i)=>`<label class=gauge style="text-align:left"><input type=checkbox class=postinstallapp value=${i} ${x.default?'checked':''}> <b>${esc(x.name)}</b><br><small>${esc(x.category)} · ${esc(x.id)}</small></label>`).join('')}</div>
+  </div>
+  <div class=card id=sec-post-patch><h2>🩹 Patch applications — winget upgrade</h2>
+  <p class=muted id=postpatchnote>Checking for app updates (winget upgrade)…</p>
+  <input id=postpatchq placeholder="Search updates…" oninput="postPatchFilter()">
+  <button class=btn onclick="postPatchAll(true)">Select all</button>
+  <button class=btn onclick="postPatchAll(false)">Select none</button>
+  <div id=postpatchlist class=gauges></div>
+  <label><input type=checkbox id=postpatch> Patch ALL apps now (winget upgrade --all, ignores pick list)</label><br>
+  <label><input type=checkbox id=postsched> Schedule automatic patching</label>
+  <select id=postschedfreq><option value=weekly>Weekly</option><option value=daily>Daily</option></select>
+  <select id=postschedday>${['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].map(d=>`<option ${d=='Sunday'?'selected':''}>${d}</option>`).join('')}</select>
+  <input type=time id=postschedtime value="03:00">
+  <p class=muted>Report: patched / failed-or-current counts in progress log + logs\\patch-report.json/.txt beside the folder; KirraWatch policy push reports the same back.</p></div>
+  <div class=card id=sec-post-uninstall><h2>🗑 Uninstall applications</h2>
+  <p class=muted id=postappsnote>Detecting installed apps (registry + Store/Appx + winget)…</p>
+  <input id=postappq placeholder="Search apps…" oninput="postAppFilter()"> <select id=postappcat onchange="postAppFilter()"><option value="">All categories</option>${(c.categories||[]).map(x=>`<option value=${x.id}>${esc(x.label)}</option>`).join('')}</select>
+  <div id=postapps class=gauges></div></div>
+  <div class=card id=sec-post-intune><h2>🔑 Intune — enrol this PC / Autopilot hash</h2>
+  <p class=muted>${(c.intune_guide||[]).map(esc).join('<br>')}</p>
+  <label><input type=radio name=postint value=skip checked> Skip</label>
+  <label><input type=radio name=postint value=hash> Capture hardware hash CSV (Autopilot)</label>
+  <label><input type=radio name=postint value=enrol> Enrol now (Company Portal + Settings)</label>
+  <input id=postgt value=KirraDeploy placeholder="Group Tag"></div>
+  <div class=card id=sec-post-watch><h2>📡 KirraWatch agent action / policy push</h2>
+  <p class=muted>${esc(c.kirrawatch||'')} Tick KirraWatch + KirraSecure above (optional, ticked by default). Server pushes the same policy; agent reports progress/log.</p></div>
+  <div class=card id=sec-post-run><h2>▶ Preview / Apply</h2>
+  <button class=btn onclick="postPlan()">👁 Preview plan</button>
+  <button class=btn onclick="postScript()">⬇ Download post-install.ps1</button>
+  <button class=btn onclick="postApply()">▶ Apply on this PC (admin)</button>
+  <div id=postprog></div><pre id=postout></pre></div>`;
+  POSTALLOWED=c.allowed_apps||[];const d=await api('/api/postinstall/apps');POSTAPPS=d.apps||[];const pd=await api('/api/postinstall/patchable');POSTPATCH=pd.apps||[];const pn=$('#postpatchnote');if(pn)pn.textContent=pd.note||'';postPatchFilter();
+  $('#postappsnote').textContent=d.note||'';postAppFilter();imgBind('post')}
  if(t=='logs'){const d=await api('/api/logs');const bad=d.logs.filter(l=>l.result=='error').length;$('#act').textContent=bad||'';
   const acts={};d.logs.forEach(l=>acts[l.action]=(acts[l.action]||0)+1);
   m.innerHTML=`${guide('Plain-English journal: what happened, what was actioned, by whom, result. Red bars are errors.')}<div class=card id=sec-logs><h2>⭐ Log Viewer — what happened, what was actioned</h2>
@@ -1119,7 +1278,7 @@ async function storePlan(action,params){const d=await api('/api/storage/plan','P
   <span class=muted id=tokstatus></span>
   <h3>Desktop app - tray icon opens KirraRescue in your browser</h3><div id=dl>Loading downloads...</div>
   <p class=muted>Windows Setup EXE / MSI / Portable ZIP (unzip, Start-KirraRescue.cmd, no install/registry, data beside folder) and Linux .deb. Tray menu: Open, Status, Connect to KirraNAS/Rescue server, Start/Stop local service, Help-About, Exit. Installed from KirraNAS it auto-connects with SSO; standalone uses Rescue own login.</p></div>`;loadDl();
- if(t=='agent')m.innerHTML=`${guide('Agent is optional: host does snapshot/backup. Agent adds in-OS status, freeze and patching.')}<div class=card id=sec-agent><h2>⭐ Agent Actions — main settings</h2><p>Optional OS agent (KirraWatch agent roles) reports status and can freeze apps for consistent backup. Host snapshot/backup works without an agent. Patching via KirraWatch/KirraRMM: real test pending.</p></div>`;
+ if(t=='agent')m.innerHTML=`${guide('Agent is optional: host does snapshot/backup. Agent adds in-OS status, freeze and patching.')}<div class=card id=sec-agent><h2>⭐ Agent Actions — main settings</h2><p>Optional OS agent (KirraWatch agent roles) reports status and can freeze apps for consistent backup. Host snapshot/backup works without an agent. Patching + ⭐ Post-Install policy push (debloat/customise/Essential Eight/Intune/uninstall) via KirraWatch agent actions: server sends kind=kirra-postinstall policy, agent runs it, reports progress/log. Real test pending.</p></div>`;
  if(t=='help')m.innerHTML=`${guide('Start at Dashboard, follow the left submenu of each page. Beginner guides explain every tab; Advanced mode (top) shows expert tools.')}<div class=card id=sec-help><h2>⭐ Help</h2><p>1. Check Disks & Health. 2. Image the failing disk first. 3. Browse/extract from the image. 4. Clone to a larger disk, expand, boot-check; source stays as fallback.</p>
   <h3>Help → About</h3><p>KirraRescue v__VER__ · port 8772<br>
   <a style="color:#2ee6a8" href="https://github.com/KirraSyncAU/KirraRescue">Repo</a> ·
@@ -1133,7 +1292,7 @@ async function storePlan(action,params){const d=await api('/api/storage/plan','P
  if(t=='settings'){const d=await api('/api/settings');m.innerHTML=`${guide('ACL controls which KirraNAS users may open Rescue via SSO. Empty allow list means all signed-in users.')}<div class=card id=sec-set><h2>⭐ Settings — main settings</h2>
   <p>ACL allow (comma users, empty = all signed-in): <input id=allow value="${esc(d.acl.allow.join(','))}"></p>
   <p>ACL deny: <input id=deny value="${esc(d.acl.deny.join(','))}"></p><button class=btn onclick="saveAcl()">Save ACL</button>
-  <p class=muted>Data: /srv/kirra-apps/kirrarescue · Update/uninstall from KirraNAS App Store (keep/remove data choice).</p></div>
+  <p><label><input type=checkbox id=portlock ${d.portable_lock?'checked':''} onchange="portLock(this.checked)"> 🔒 Portable lock — require login even in portable mode (default off: portable opens straight in, local-only 127.0.0.1; installed/NAS always login/SSO)</label></p><p class=muted>Data: /srv/kirra-apps/kirrarescue · Update/uninstall from KirraNAS App Store (keep/remove data choice).</p></div>
   <div class=card id=sec-account><h2>🔑 Account security — password recovery & 2FA</h2>
   <p>Recovery codes left: <b>${d.recovery_codes_left}</b> · 2FA: <b>${d.totp_enabled?'ON':'off'}</b></p>
   <p class=guide>🧭 Forgot-password rescue: recovery/backup code → 2FA code → KirraNAS admin SSO reset → physical console/SSH reset or one-use reset file on USB/share. No backdoor/default password. See Help → Account recovery.</p>
@@ -1154,11 +1313,11 @@ let SCANID='';
 async function startScan(){const src=$('#rimg').value.trim()||$('#rsrc').value;
  const d=await api('/api/recovery/scan','POST',{source:src,mode:$('#rmode').value,depth:$('#rdepth').value,
  types:$('#rtypes').value.split(',').map(x=>x.trim()).filter(Boolean),dest:$('#rdest').value.trim()});
- if(d.error)return alert(d.error);SCANID=d.id;pollScan()}
+ if(d.error)return kirraAlert(d.error);SCANID=d.id;pollScan()}
 async function listScans(){const d=await api('/api/recovery/scans');const el=$('#rscan');if(!el)return;
  if(d.scans.length&&!SCANID)SCANID=d.scans[d.scans.length-1].id;
  if(SCANID)pollScan()}
-async function scanAct(a){const d=await api('/api/recovery/'+a,'POST',{id:SCANID});if(d.error)alert(d.error);pollScan()}
+async function scanAct(a){const d=await api('/api/recovery/'+a,'POST',{id:SCANID});if(d.error)kirraAlert(d.error);pollScan()}
 async function pollScan(){if(cur!='recovery'||!SCANID)return;const d=await api('/api/recovery/scan?id='+SCANID+'&q='+encodeURIComponent(($('#rq')||{}).value||''));
  const el=$('#rscan');if(!el)return;
  el.innerHTML=`<p><b>${esc(d.status)}</b> ${esc(d.mode)}/${esc(d.depth)} ${esc(d.source)} — ${d.progress}% · ${Math.round(d.speed_bps/1e6*10)/10} MB/s · ETA ${d.eta_seconds==null?'—':d.eta_seconds+'s'} · found ${d.found_count} ${esc(JSON.stringify(d.by_type))}</p>
@@ -1176,7 +1335,7 @@ async function pollScan(){if(cur!='recovery'||!SCANID)return;const d=await api('
 async function partState(i,st){await api('/api/recovery/partition-state','POST',{id:SCANID,index:i,state:st});pollScan()}
 async function recoverSel(all){const ids=all?null:[...document.querySelectorAll('.rsel:checked')].map(x=>+x.value);
  const d=await api('/api/recovery/recover','POST',{id:SCANID,ids,dest:$('#rdest').value.trim()});
- alert(d.error||('Recovered '+d.recovered+' file(s). Report: kirrarescue-recovery-report.txt in destination'));pollScan()}
+ kirraAlert(d.error||('Recovered '+d.recovered+' file(s). Report: kirrarescue-recovery-report.txt in destination'));pollScan()}
 let POLLING=false;async function pollDisks(){if(POLLING||document.hidden||(cur!='disks'&&cur!='dashboard'))return;POLLING=true;try{await pollDisksInner()}finally{POLLING=false}}
 async function pollDisksInner(){
  const d=await api('/api/disks?expert='+(EXPERT?1:0));if(d.error||!d.disks)return;
@@ -1207,18 +1366,18 @@ function diskTable(ds){if(!ds.length)return '<p class=muted>No disks detected on
   <button class=btn onclick="surface('${esc(d.path)}')">Surface scan</button>
   ${d.partitions.filter(p=>p.mountpoints.length).map(p=>`<button class=btn data-m="${esc(p.mountpoints[0])}" onclick="browseMount(this.dataset.m)">📁 Browse ${esc(p.mountpoints[0])}</button>`).join('')}</p>
   </div>`}).join('')}</div>`}
-async function surface(path){const d=await api('/api/job','POST',{kind:'surface',source:path});alert(d.error||'Read-only surface scan started — see Image & Clone jobs / Log Viewer')}
+async function surface(path){const d=await api('/api/job','POST',{kind:'surface',source:path});kirraAlert(d.error||'Read-only surface scan started — see Image & Clone jobs / Log Viewer')}
 
 let PRECAT=null,ISOBROWSEMODE='iso',ISOCURPATH='';
-function tickHtml(prefix,group,item){return `<label style="display:block"><input type=checkbox class="${prefix}tick-${group}" data-rec="${item.recommended?1:0}" value="${esc(item.id)}" ${item.recommended?'checked':''} onchange="customCount()"> ${esc(item.name)} ${item.recommended?'<span class=chip>recommended</span>':''}</label>`}
+function tickHtml(prefix,group,item){return `<label class=togglecard><input type=checkbox class="${prefix}tick-${group}" data-rec="${item.recommended?1:0}" value="${esc(item.id)}" ${item.recommended?'checked':''} onchange="customCount()"> ${esc(item.name)} ${item.recommended?'<span class=chip>recommended</span>':''}</label>`}
 function pickBtns(){return `<p><button class=btn onclick="customPick(this,'recommended')">⭐ Recommended</button> <button class=btn onclick="customPick(this,'all')">All</button> <button class=btn onclick="customPick(this,'none')">None</button> <span class=chip data-count>0 selected</span></p>`}
 function customPick(btn,mode){const card=btn.closest('.card');card.querySelectorAll('input[type=checkbox][data-rec]').forEach(x=>{x.checked=mode=='all'||(mode=='recommended'&&x.dataset.rec=='1')});customCount()}
 function customCount(){document.querySelectorAll('[data-count]').forEach(sp=>{const card=sp.closest('.card');if(card)sp.textContent=card.querySelectorAll('input[type=checkbox][data-rec]:checked').length+' selected'});
  const p=document.querySelector('#p-custom-summary');if(p){const d=debloatSelection('p'),c=customizeSelection('p');
   const im=imgState();const imgTxt=im.same_image&&im.slots.wallpaper&&im.slots.wallpaper.set?'same wallpaper+lock image':['wallpaper','lockscreen'].map(k=>k+' '+((im.slots[k]||{}).set?'✓':'—')).join(', ');
   p.textContent='Summary: Debloat '+(d.enabled?(d.apps.length+d.capabilities.length)+' apps/capabilities, '+d.privacy.length+' privacy/AI, '+d.services.length+' services':'OFF')+' · Customise '+Object.values(c).filter(Array.isArray).reduce((a,x)=>a+x.length,0)+' settings · Region '+c.locale+' / '+c.timezone+' · 🖼 '+imgTxt}}
-function groupTicks(prefix,c,gid){const g=c.debloat.groups.find(x=>x.id==gid);return g?g.items.map(i=>tickHtml(prefix,gid,i)).join(''):''}
-function sectionTicks(prefix,c,sid){const s=c.customize.sections.find(x=>x.id==sid);return s?s.items.map(i=>tickHtml(prefix,sid,i)).join(''):''}
+function groupTicks(prefix,c,gid){const g=c.debloat.groups.find(x=>x.id==gid);return g?'<div class=togglegrid>'+g.items.map(i=>tickHtml(prefix,gid,i)).join('')+'</div>':''}
+function sectionTicks(prefix,c,sid){const s=c.customize.sections.find(x=>x.id==sid);return s?'<div class=togglegrid>'+s.items.map(i=>tickHtml(prefix,sid,i)).join('')+'</div>':''}
 function windowsCustomizeHtml(prefix,c){const P=prefix=='p'?'pre':'win';
  return `<div class=card id=sec-${P}-debloat style="border:2px solid #f2b63c"><h2>⭐ Debloat — remove built-in apps &amp; capabilities</h2>
  ${guide('Prominent step: recommended removals are ticked. Untick anything you use — removed apps can be reinstalled from Microsoft Store. Applied at first boot (autounattend first-logon runs first-boot.ps1 including debloat; debloat.ps1 ships in bundle/custom ISO).')}
@@ -1244,13 +1403,16 @@ function windowsCustomizeHtml(prefix,c){const P=prefix=='p'?'pre':'win';
  ${pickBtns()}${sectionTicks(prefix,c,'accounts')}</div>
  <div class=card id=sec-${P}-apps><h2>📦 Apps / WinGet — first-boot apps</h2>${guide('Installed at first boot via winget with progress/log/retry. Offline at first boot = logged and skipped, never blocks setup.')}
  ${c.packs.map(pk=>`<label><input type=checkbox class=${prefix}pack value=${pk.id}> ${esc(pk.label)} pack</label> `).join('')}
- <div>${c.apps.map(a=>`<label style="display:block"><input type=checkbox class=${prefix}app value="${a.id}" ${a.default?'checked':''}> ${esc(a.name)} <span class=muted>${a.id}</span></label>`).join('')}</div>${kirraAppsHtml(prefix,c)}</div>
+ <div class=togglegrid>${c.apps.map(a=>`<label class=togglecard><input type=checkbox class=${prefix}app value="${a.id}" ${a.default?'checked':''}> ${esc(a.name)} <span class=muted>${a.id}</span></label>`).join('')}</div>${kirraAppsHtml(prefix,c)}</div>
  <div class=card id=sec-${P}-drivers><h2>🧩 Drivers — collect, drag-drop, automate</h2>${guide('Collect drivers from the brand website for the exact model/serial (HP/Dell/Lenovo/Acer/ASUS/MSI/Surface/Samsung links below), prefer the full driver pack CAB/ZIP/MSI. Drag-drop folder/zip, browse server/NAS or this computer, or fetch network/rclone. Expected .inf + .sys + .cat per device, plus .exe/.msi/.cab installers. After installation: first-boot pnputil + installers, Windows Update drivers, brand support agent + winget, missing-driver report. ISO DISM injection commands ship in the bundle; without DISM/wimlib drivers are folder + pnputil, stated plainly. Vendor drivers are never bundled.')}
  ${pickBtns()}${sectionTicks(prefix,c,'drivers')}${driversHtml(prefix,c)}</div>
  <div class=card id=sec-${P}-branding><h2>🏷 Branding</h2>${guide('OEM info lands in autounattend.xml specialize pass and Settings; KirraBranding files ship in bundle/custom ISO.')}
  <label>OEM manufacturer <input id=${prefix}oemname value="KirraSyncAU"></label>
- <label>Support URL <input id=${prefix}oemurl value="https://github.com/KirraSyncAU/KirraRescue" size=38></label>
- <label>Support phone <input id=${prefix}oemphone placeholder="optional"></label>${pickBtns()}${sectionTicks(prefix,c,'branding')}</div>
+ <label>OEM model <input id=${prefix}oemmodel placeholder="optional"></label>
+ <label>Support URL <input id=${prefix}oemurl value="https://github.com/KirraSyncAU" size=38></label>
+ <label>Support email <input id=${prefix}oememail value="KirraSyncAU@gmail.com"></label>
+ <label>Support phone <input id=${prefix}oemphone placeholder="optional"></label>
+ <div class=dropzone ondragover="event.preventDefault()" ondrop="event.preventDefault();imgUpload('${prefix}','oemlogo',event.dataTransfer.files[0])"><b>OEM logo</b> — drag &amp; drop or browse any image, auto square 256×256 BMP<br><input type=file accept="image/*" onchange="imgUpload('${prefix}','oemlogo',this.files[0])">${(imgState().oemlogo||{}).set?'<br>✓ oem-logo.bmp stored':''}</div>${pickBtns()}${sectionTicks(prefix,c,'branding')}</div>
  <div class=card id=sec-${P}-essential8 style="border:2px solid #2ee6a8"><h2>🛡 Essential Eight — suggest + apply ML1/ML2/ML3</h2>${essential8Html(prefix,c)}</div>
  <div class=card id=sec-${P}-kirrasecure style="border:2px solid #f2b63c"><h2>🧱 KirraSecure Firewall — Windows Firewall + DNS filtering / ad blocker</h2>${kirraSecureHtml(prefix,c)}</div>`}
 function tickVals(prefix,group){return [...document.querySelectorAll('.'+prefix+'tick-'+group+':checked')].map(x=>x.value)}
@@ -1263,7 +1425,7 @@ function customizeSelection(prefix){const v=id=>{const e=document.querySelector(
  drivers:tickVals(prefix,'drivers'),branding:tickVals(prefix,'branding'),
  locale:v('locale')||'en-AU',timezone:v('timezone'),keyboard:v('keyboard'),
  local_account:v('localacct'),must_change_first_login:(()=>{const e=document.querySelector('#'+prefix+'mustchange');return e?e.checked:true})(),oem_manufacturer:v('oemname'),
- oem_support_url:v('oemurl'),oem_support_phone:v('oemphone'),screensaver:screensaverSelection(prefix)}}
+ oem_model:v('oemmodel'),oem_support_url:v('oemurl'),oem_support_email:v('oememail'),oem_support_phone:v('oemphone'),screensaver:screensaverSelection(prefix)}}
 function saveCustomize(prefix){localStorage.setItem('kirraCustomize',JSON.stringify({debloat:debloatSelection(prefix),customize:customizeSelection(prefix)}));toast('Customisation choices saved for Pre-Install')}
 function applySavedCustomize(prefix){try{const s=JSON.parse(localStorage.getItem('kirraCustomize')||'null');if(!s)return;
  const setTicks=(group,vals)=>document.querySelectorAll('.'+prefix+'tick-'+group).forEach(x=>x.checked=(vals||[]).includes(x.value));
@@ -1273,9 +1435,9 @@ function applySavedCustomize(prefix){try{const s=JSON.parse(localStorage.getItem
  const setV=(id,val)=>{const e=document.querySelector('#'+prefix+id);if(e&&val)e.value=val};
  setV('locale',s.customize.locale);setV('timezone',s.customize.timezone);setV('keyboard',s.customize.keyboard);
  setV('localacct',s.customize.local_account);setV('oemname',s.customize.oem_manufacturer);
- setV('oemurl',s.customize.oem_support_url);setV('oemphone',s.customize.oem_support_phone)}catch(e){}}
+ setV('oemmodel',s.customize.oem_model);setV('oemurl',s.customize.oem_support_url);setV('oememail',s.customize.oem_support_email);setV('oemphone',s.customize.oem_support_phone)}catch(e){}}
 async function downloadScript(kind,prefix){const body=kind=='debloat'?{action:'debloat-script',debloat:debloatSelection(prefix)}:{action:'customize-script',customize:customizeSelection(prefix)};
- const r=await api('/api/preinstall','POST',body);if(r.error)return alert(r.error);
+ const r=await api('/api/preinstall','POST',body);if(r.error)return kirraAlert(r.error);
  const a=document.createElement('a');a.href='data:text/plain;charset=utf-8,'+encodeURIComponent(r.script);
  a.download=kind+'.ps1';a.click();toast(kind+'.ps1 downloaded — '+(r.debloat?r.debloat.summary:r.customize.summary))}
 
@@ -1319,16 +1481,16 @@ function imgRefresh(prefix,status){if(status)PREIMAGES=status;const wrap=documen
  if(wrap&&PRECAT){wrap.outerHTML=imageSlotsHtml(prefix,PRECAT);imgBind(prefix)}customCount()}
 function imgSameVal(prefix){const e=document.querySelector('#'+prefix+'img-same');return e?e.checked:!!imgState().same_image}
 function imgUpload(prefix,slot,file){const okExt=slot=='screensaver'?/\\.scr$/i:/\\.(jpg|jpeg|png|webp|bmp|gif)$/i;
- if(!okExt.test(file.name)){alert(file.name+(slot=='screensaver'?': pick a .scr screensaver file':': pick a JPG, PNG, WebP, BMP or GIF image'));return}
- if(file.size>(slot=='screensaver'?50:25)*1048576){alert(file.name+' is over '+(slot=='screensaver'?'50':'25')+' MB — export a smaller copy (1920x1080 JPG is plenty)');return}
+ if(!okExt.test(file.name)){kirraAlert(file.name+(slot=='screensaver'?': pick a .scr screensaver file':': pick a JPG, PNG, WebP, BMP or GIF image'));return}
+ if(file.size>(slot=='screensaver'?50:25)*1048576){kirraAlert(file.name+' is over '+(slot=='screensaver'?'50':'25')+' MB — export a smaller copy (1920x1080 JPG is plenty)');return}
  const xhr=new XMLHttpRequest();
  xhr.open('POST','/api/preinstall/image-upload?slot='+slot+'&name='+encodeURIComponent(file.name)+'&same='+(imgSameVal(prefix)?'1':'0'));
  xhr.upload.onprogress=e=>{if(e.lengthComputable)imgProg(prefix,slot,Math.round(e.loaded/e.total*70),'Uploading '+file.name+' from this computer…')};
  xhr.onload=()=>{let d={};try{d=JSON.parse(xhr.responseText)}catch(e){}
-  if(d.error){imgProg(prefix,slot,100,'⚠ '+d.error);alert(d.error);return}
+  if(d.error){imgProg(prefix,slot,100,'⚠ '+d.error);kirraAlert(d.error);return}
   imgProg(prefix,slot,100,'✓ Centre-cropped/resized 1920x1080 JPG+PNG stored');
   toast((slot=='wallpaper'?'Wallpaper':'Lock/logon')+' image stored 1920x1080');imgRefresh(prefix,d.images)};
- xhr.onerror=()=>{imgProg(prefix,slot,100,'⚠ Upload failed');alert('Image upload failed: '+file.name)};
+ xhr.onerror=()=>{imgProg(prefix,slot,100,'⚠ Upload failed');kirraAlert('Image upload failed: '+file.name)};
  imgProg(prefix,slot,1,'Uploading '+file.name+'… then validate + centre-crop/resize 1920x1080 on server');xhr.send(file)}
 async function imgBrowse(prefix,slot,path){const d=await api('/api/preinstall','POST',{action:'image-browse',path:path||''});
  const el=document.querySelector('#'+prefix+'img-browse-'+slot);if(!el)return;
@@ -1341,27 +1503,27 @@ async function imgBrowse(prefix,slot,path){const d=await api('/api/preinstall','
  :`<button class=btn data-path="${esc(i.path)}" onclick="imgFromPath('${prefix}','${slot}',this.dataset.path)">✔ Use this image</button>`}</div>`).join('')||'<p class=muted>No folders/images here.</p>'}</div>`}
 async function imgFromPath(prefix,slot,path){imgProg(prefix,slot,20,'Reading image from server/NAS…');
  const d=await api('/api/preinstall','POST',{action:'image-from-path',slot:slot,path:path,same:imgSameVal(prefix)});
- if(d.error){imgProg(prefix,slot,100,'⚠ '+d.error);alert(d.error);return}
+ if(d.error){imgProg(prefix,slot,100,'⚠ '+d.error);kirraAlert(d.error);return}
  imgProg(prefix,slot,100,'✓ Centre-cropped/resized 1920x1080 JPG+PNG stored');toast('Image stored 1920x1080');imgRefresh(prefix,d.images)}
 async function imgRemoteBrowse(prefix,slot){const remote=document.querySelector('#'+prefix+'img-remote-'+slot).value;
- if(!remote)return alert('Add a network/cloud remote in Browse sources first');
+ if(!remote)return kirraAlert('Add a network/cloud remote in Browse sources first');
  const d=await api('/api/browse/remote/list','POST',{name:remote,path:document.querySelector('#'+prefix+'img-remotepath-'+slot).value||''});
  const el=document.querySelector('#'+prefix+'img-remotelist-'+slot);
  el.innerHTML=d.error?`<p class=bad>${esc(d.error)}</p>`:`<div class=filegrid>${d.items.map(i=>`<div class=filecard><div style="font-size:30px">${i.dir?'📁':'🖼'}</div><b>${esc(i.name)}</b><br><span class=muted>${i.dir?'folder':Math.round(i.size/1024)+' KB'}</span><br>
  ${i.dir?`<button class=btn data-rp="${esc(i.rel)}" onclick="document.querySelector('#${prefix}img-remotepath-${slot}').value=this.dataset.rp;imgRemoteBrowse('${prefix}','${slot}')">Open</button>`
  :(/\\.(jpg|jpeg|png|webp|bmp|gif)$/i.test(i.name)?`<button class=btn data-rp="${esc(i.rel)}" onclick="imgRemotePick('${prefix}','${slot}',this.dataset.rp)">⬇ Fetch + use image</button>`:'<span class=muted>not an image</span>')}</div>`).join('')}</div>`}
 async function imgRemotePick(prefix,slot,rel){const remote=document.querySelector('#'+prefix+'img-remote-'+slot).value;
- if(!remote)return alert('Add a network/cloud remote in Browse sources first');
- if(!rel)return alert('Browse the remote or type the image path first');
+ if(!remote)return kirraAlert('Add a network/cloud remote in Browse sources first');
+ if(!rel)return kirraAlert('Browse the remote or type the image path first');
  imgProg(prefix,slot,20,'Fetching image from '+remote+' (rclone)…');
  const d=await api('/api/preinstall','POST',{action:'image-from-remote',slot:slot,remote:remote,path:rel,same:imgSameVal(prefix)});
- if(d.error){imgProg(prefix,slot,100,'⚠ '+d.error);alert(d.error);return}
+ if(d.error){imgProg(prefix,slot,100,'⚠ '+d.error);kirraAlert(d.error);return}
  imgProg(prefix,slot,100,'✓ Centre-cropped/resized 1920x1080 JPG+PNG stored');toast('Image stored 1920x1080');imgRefresh(prefix,d.images)}
 async function imgClear(prefix,slot){const d=await api('/api/preinstall','POST',{action:'image-clear',slot:slot});
- if(d.error)return alert(d.error);toast('Image cleared');imgRefresh(prefix,d.images)}
+ if(d.error)return kirraAlert(d.error);toast('Image cleared');imgRefresh(prefix,d.images)}
 async function imgSameToggle(prefix){const same=imgSameVal(prefix);
  const d=await api('/api/preinstall','POST',{action:'image-same',same:same});
- if(d.error)return alert(d.error);
+ if(d.error)return kirraAlert(d.error);
  toast(same?'Same image for wallpaper + lock/logon':'Separate wallpaper and lock/logon images');
  imgRefresh(prefix,d.images)}
 function imagesSelection(prefix){const im=imgState();const slot=k=>{const s=(im.slots||{})[k]||{};
@@ -1406,14 +1568,14 @@ function drvProg(prefix,pct,label){const el=document.querySelector('#'+prefix+'d
 function drvRefresh(prefix,status){if(status)PREDRIVERS=status;const wrap=document.querySelector('#'+prefix+'drv-wrap');
  if(wrap&&PRECAT){wrap.outerHTML=driversHtml(prefix,PRECAT);drvBind(prefix)}customCount()}
 async function drvUploadFiles(prefix,files){const ok=files.filter(f=>/\.(inf|sys|cat|exe|msi|cab|zip|dll|mui|dat|bin)$/i.test(f.name));
- if(!ok.length){alert('No driver files found — expected .inf/.sys/.cat or .exe/.msi/.cab/.zip');return}
+ if(!ok.length){kirraAlert('No driver files found — expected .inf/.sys/.cat or .exe/.msi/.cab/.zip');return}
  let done=0,last=null;
  for(const f of ok){await new Promise(res=>{const xhr=new XMLHttpRequest();
   xhr.open('POST','/api/preinstall/driver-upload?name='+encodeURIComponent(f.name)+'&rel='+encodeURIComponent(f.webkitRelativePath||f.name));
   xhr.upload.onprogress=e=>{if(e.lengthComputable)drvProg(prefix,Math.round((done+e.loaded/e.total)/ok.length*100),'Uploading drivers '+f.name+' ('+(done+1)+'/'+ok.length+')')};
   xhr.onload=()=>{try{last=JSON.parse(xhr.responseText)}catch(e){}res()};
   xhr.onerror=()=>res();xhr.send(f)});done++;
-  if(last&&last.error){drvProg(prefix,100,'⚠ '+last.error);alert(last.error);return}}
+  if(last&&last.error){drvProg(prefix,100,'⚠ '+last.error);kirraAlert(last.error);return}}
  drvProg(prefix,100,'✓ Drivers stored in KirraDrivers');toast('Drivers stored — see counts/warnings');
  if(last)drvRefresh(prefix,last.drivers)}
 async function drvBrowse(prefix,path){const d=await api('/api/preinstall','POST',{action:'driver-browse',path:path||''});
@@ -1429,18 +1591,18 @@ async function drvBrowse(prefix,path){const d=await api('/api/preinstall','POST'
  :`<button class=btn data-path="${esc(i.path)}" onclick="drvFromPath('${prefix}',this.dataset.path)">✔ Use file/zip</button>`}</div>`).join('')||'<p class=muted>No folders/driver files here.</p>'}</div>`}
 async function drvFromPath(prefix,path){drvProg(prefix,20,'Copying drivers from server/NAS…');
  const d=await api('/api/preinstall','POST',{action:'driver-from-path',path:path});
- if(d.error){drvProg(prefix,100,'⚠ '+d.error);alert(d.error);return}
+ if(d.error){drvProg(prefix,100,'⚠ '+d.error);kirraAlert(d.error);return}
  drvProg(prefix,100,'✓ Drivers stored in KirraDrivers');toast('Drivers stored');drvRefresh(prefix,d.drivers)}
 async function drvRemotePick(prefix){const remote=document.querySelector('#'+prefix+'drv-remote').value;
  const rel=document.querySelector('#'+prefix+'drv-remotepath').value;
- if(!remote)return alert('Add a network/cloud remote in Browse sources first');
- if(!rel)return alert('Type the remote driver zip/file path first');
+ if(!remote)return kirraAlert('Add a network/cloud remote in Browse sources first');
+ if(!rel)return kirraAlert('Type the remote driver zip/file path first');
  drvProg(prefix,20,'Fetching drivers from '+remote+' (rclone)…');
  const d=await api('/api/preinstall','POST',{action:'driver-from-remote',remote:remote,path:rel});
- if(d.error){drvProg(prefix,100,'⚠ '+d.error);alert(d.error);return}
+ if(d.error){drvProg(prefix,100,'⚠ '+d.error);kirraAlert(d.error);return}
  drvProg(prefix,100,'✓ Drivers stored in KirraDrivers');toast('Drivers stored');drvRefresh(prefix,d.drivers)}
 async function drvClear(prefix){const d=await api('/api/preinstall','POST',{action:'driver-clear'});
- if(d.error)return alert(d.error);toast('Drivers cleared');drvRefresh(prefix,d.drivers)}
+ if(d.error)return kirraAlert(d.error);toast('Drivers cleared');drvRefresh(prefix,d.drivers)}
 function driversSelection(prefix){const d=drvState();
  return {set:!!d.set,file_count:d.file_count||0,inf_count:d.inf_count||0,total_mb:d.total_mb||0}}
 
@@ -1478,14 +1640,14 @@ function kappRefresh(prefix,status){if(status)PREKIRRA=status;
  const wrap=document.querySelector('#'+prefix+'kapp-wrap');
  if(wrap&&PRECAT){wrap.outerHTML=kirraAppsHtml(prefix,PRECAT);kappBind(prefix);
   const s2=document.querySelector('#'+prefix+'kwserver');if(s2)s2.value=sv}customCount()}
-function kappUpload(prefix,id,file){if(!/\.(msi|exe|zip)$/i.test(file.name)){alert(file.name+': expected .msi/.exe/.zip installer');return}
+function kappUpload(prefix,id,file){if(!/\.(msi|exe|zip)$/i.test(file.name)){kirraAlert(file.name+': expected .msi/.exe/.zip installer');return}
  const xhr=new XMLHttpRequest();
  xhr.open('POST','/api/preinstall/kirraapp-upload?app='+id+'&name='+encodeURIComponent(file.name));
  xhr.upload.onprogress=e=>{if(e.lengthComputable)kappProg(prefix,id,Math.round(e.loaded/e.total*100),'Uploading '+file.name+' from this computer…')};
  xhr.onload=()=>{let d={};try{d=JSON.parse(xhr.responseText)}catch(e){}
-  if(d.error){kappProg(prefix,id,100,'⚠ '+d.error);alert(d.error);return}
+  if(d.error){kappProg(prefix,id,100,'⚠ '+d.error);kirraAlert(d.error);return}
   kappProg(prefix,id,100,'✓ Installer stored for first boot');toast('Kirra installer stored');kappRefresh(prefix,d.kirraapps)};
- xhr.onerror=()=>alert('Installer upload failed: '+file.name);
+ xhr.onerror=()=>kirraAlert('Installer upload failed: '+file.name);
  kappProg(prefix,id,1,'Uploading '+file.name+'…');xhr.send(file)}
 async function kappBrowse(prefix,id,path){const d=await api('/api/preinstall','POST',{action:'kirraapp-browse',path:path||''});
  const el=document.querySelector('#'+prefix+'kapp-browse-'+id);if(!el)return;
@@ -1498,20 +1660,20 @@ async function kappBrowse(prefix,id,path){const d=await api('/api/preinstall','P
  :`<button class=btn data-path="${esc(i.path)}" onclick="kappFromPath('${prefix}','${id}',this.dataset.path)">✔ Use installer</button>`}</div>`).join('')||'<p class=muted>No folders/installers here.</p>'}</div>`}
 async function kappFromPath(prefix,id,path){kappProg(prefix,id,20,'Copying installer from server/NAS…');
  const d=await api('/api/preinstall','POST',{action:'kirraapp-from-path',app:id,path:path});
- if(d.error){kappProg(prefix,id,100,'⚠ '+d.error);alert(d.error);return}
+ if(d.error){kappProg(prefix,id,100,'⚠ '+d.error);kirraAlert(d.error);return}
  kappProg(prefix,id,100,'✓ Installer stored for first boot');kappRefresh(prefix,d.kirraapps)}
 async function kappGithub(prefix,id){kappProg(prefix,id,5,'Pulling latest release from GitHub…');
  const d=await api('/api/preinstall','POST',{action:'kirraapp-github',app:id});
- if(d.error){kappProg(prefix,id,100,'⚠ '+d.error);alert(d.error);return}
+ if(d.error){kappProg(prefix,id,100,'⚠ '+d.error);kirraAlert(d.error);return}
  const iv=setInterval(async()=>{const j=await api('/api/jobs');const job=(j.jobs||[]).find(x=>x.id==d.id);
   if(!job){clearInterval(iv);return}
   kappProg(prefix,id,job.progress,'GitHub pull '+job.status+' — '+((job.log||[]).slice(-1)[0]||''));
   if(job.status!='running'){clearInterval(iv);
    if(job.status=='done'){toast('Latest Kirra installer pulled from GitHub');
     const st=await api('/api/preinstall','POST',{action:'kirraapp-status'});kappRefresh(prefix,st.kirraapps)}
-   else alert('GitHub pull failed — upload the MSI instead, or first boot downloads it. See Log Viewer.')}},1500)}
+   else kirraAlert('GitHub pull failed — upload the MSI instead, or first boot downloads it. See Log Viewer.')}},1500)}
 async function kappClear(prefix,id){const d=await api('/api/preinstall','POST',{action:'kirraapp-clear',app:id});
- if(d.error)return alert(d.error);kappRefresh(prefix,d.kirraapps)}
+ if(d.error)return kirraAlert(d.error);kappRefresh(prefix,d.kirraapps)}
 function kirraTokenVal(prefix){const e=document.querySelector('#'+prefix+'kwtoken');return e?e.value:''}
 function kirraAppsSelection(prefix){const server=document.querySelector('#'+prefix+'kwserver');
  return {enabled:[...document.querySelectorAll('.'+prefix+'kapp:checked')].map(x=>x.value),
@@ -1555,9 +1717,9 @@ function screensaverSelection(prefix){const m=document.querySelector('input[name
  return {mode:m?m.value:(scr.mode||'off'),timeout_min:t?parseInt(t.value||'10'):10,set:!!scr.set}}
 async function scrApply(prefix){const sel=screensaverSelection(prefix);
  const d=await api('/api/preinstall','POST',{action:'screensaver-settings',mode:sel.mode,timeout_min:sel.timeout_min});
- if(d.error)return alert(d.error);toast('Screensaver '+sel.mode+' · '+sel.timeout_min+' min');imgRefresh(prefix,d.images)}
+ if(d.error)return kirraAlert(d.error);toast('Screensaver '+sel.mode+' · '+sel.timeout_min+' min');imgRefresh(prefix,d.images)}
 async function imgClearExtra(prefix,what){const d=await api('/api/preinstall','POST',{action:'image-clear-extra',what:what});
- if(d.error)return alert(d.error);toast('Cleared');imgRefresh(prefix,d.images)}
+ if(d.error)return kirraAlert(d.error);toast('Cleared');imgRefresh(prefix,d.images)}
 
 let PREE8=null;
 function essential8Html(prefix,c){if(c&&c.essential8)PREE8=c.essential8;const e=PREE8||{controls:[],levels:[],guide:[],suggested_level:2};
@@ -1625,11 +1787,11 @@ function kirraSecureSelection(prefix){const v=id=>{const e=document.querySelecto
 
 function genAdminPw(a,b){const cs='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';const r=new Uint32Array(16);crypto.getRandomValues(r);
  const pw=[...r].map(x=>cs[x%cs.length]).join('');const e1=document.getElementById(a),e2=document.getElementById(b);
- if(e1)e1.value=pw;if(e2)e2.value=pw;alert('Temporary password generated and filled in both fields (masked). Note it down for first login — it is not stored anywhere. Use Show to view it.')}
+ if(e1)e1.value=pw;if(e2)e2.value=pw;kirraAlert('Temporary password generated and filled in both fields (masked). Note it down for first login — it is not stored anywhere. Use Show to view it.')}
 function toggleAdminPw(a,b){[a,b].forEach(id=>{const e=document.getElementById(id);if(e)e.type=e.type=='password'?'text':'password'})}
 function adminPwCheck(a,b){const e1=document.getElementById(a),e2=document.getElementById(b);
- if(e1&&e1.value&&e1.value.length<8){alert('Local admin password needs 8+ characters');return false}
- if(e1&&e2&&e1.value!=e2.value){alert('Local admin password and confirm do not match');return false}return true}
+ if(e1&&e1.value&&e1.value.length<8){kirraAlert('Local admin password needs 8+ characters');return false}
+ if(e1&&e2&&e1.value!=e2.value){kirraAlert('Local admin password and confirm do not match');return false}return true}
 function adminPwBody(){return {local_account:$('#plocalacct')?$('#plocalacct').value:'',local_password:$('#plocalpw')?$('#plocalpw').value:'',local_password_confirm:$('#plocalpw2')?$('#plocalpw2').value:'',must_change_first_login:$('#pmustchange')?$('#pmustchange').checked:true}}
 function checklistForm(){return {device:{manufacturer:$('#pm').value,model:$('#pmo').value,serial:$('#ps').value},
  naming_format:$('#pf').value,prefix:$('#pp').value,manual_name:$('#pmn').value,brand_agent:$('#pa').checked,
@@ -1651,7 +1813,7 @@ async function isoBrowse(path,mode){ISOBROWSEMODE=mode||'iso';ISOCURPATH=path||'
  :`<button class=btn data-path="${esc(i.path)}" onclick="isoSelect(this.dataset.path)">✔ Select ISO</button>`}</div>`).join('')||'<p class=muted>No folders/ISOs here.</p>'}</div>`}
 function isoPickFolder(path){$('#pexpfolder').value=path;document.querySelector('input[name=pexpkind][value=server]').checked=true;toast('Export folder: '+path);exportPlan()}
 async function isoSelect(path){$('#piso').value=path;await isoInspect()}
-async function isoInspect(){const path=$('#piso').value.trim();if(!path)return alert('Browse and select a Windows ISO first');
+async function isoInspect(){const path=$('#piso').value.trim();if(!path)return kirraAlert('Browse and select a Windows ISO first');
  const d=await api('/api/preinstall','POST',{action:'iso-inspect',path:path});
  $('#pisoinspect').innerHTML=d.error?`<p class=bad>${esc(d.error)}</p>`:
  `<div class=gauges><div class=gauge><div class=big>💿 ${esc(d.size_human)}</div>${esc(d.name)}</div>
@@ -1660,15 +1822,15 @@ async function isoInspect(){const path=$('#piso').value.trim();if(!path)return a
  <div class=gauge><div class="big ${d.bootable_uefi?'good':'caution'}">${d.bootable_uefi?'✓ UEFI':'— UEFI'}</div>efisys / bootx64</div></div>
  <p>${Object.entries(d.markers).map(([k,v])=>`<span class="chip ${v?'usb':'sys'}">${v?'✓':'✗'} ${esc(k)}</span>`).join('')}</p>
  ${(d.warnings||[]).map(w=>`<p class=caution>⚠ ${esc(w)}</p>`).join('')}<p class=muted>${esc(d.note)} Volume: ${esc(d.volume_id||'—')}</p>`}
-async function isoUpload(files){for(const f of files){if(!f.name.toLowerCase().endsWith('.iso')){alert(f.name+': only .iso files');continue}
+async function isoUpload(files){for(const f of files){if(!f.name.toLowerCase().endsWith('.iso')){kirraAlert(f.name+': only .iso files');continue}
  await new Promise(res=>{const xhr=new XMLHttpRequest();
   xhr.open('POST','/api/preinstall/iso-upload?name='+encodeURIComponent(f.name));
   xhr.upload.onprogress=e=>{if(e.lengthComputable){const pc=Math.round(e.loaded/e.total*100);
    $('#pisoprog').innerHTML=progBar(pc,'Uploading '+f.name+' from this computer')}};
   xhr.onload=()=>{let d={};try{d=JSON.parse(xhr.responseText)}catch(e){}
-   if(d.error){alert(d.error)}else{$('#piso').value=d.path;$('#pisoprog').innerHTML=progBar(100,'✓ '+d.name+' sha256 '+d.sha256.slice(0,12)+'…');isoInspect()}res()};
-  xhr.onerror=()=>{alert('ISO upload failed: '+f.name);res()};xhr.send(f)})}}
-async function isoRemoteBrowse(){const remote=$('#pisoremote').value;if(!remote)return alert('Add a network/cloud remote in Browse sources first');
+   if(d.error){kirraAlert(d.error)}else{$('#piso').value=d.path;$('#pisoprog').innerHTML=progBar(100,'✓ '+d.name+' sha256 '+d.sha256.slice(0,12)+'…');isoInspect()}res()};
+  xhr.onerror=()=>{kirraAlert('ISO upload failed: '+f.name);res()};xhr.send(f)})}}
+async function isoRemoteBrowse(){const remote=$('#pisoremote').value;if(!remote)return kirraAlert('Add a network/cloud remote in Browse sources first');
  const d=await api('/api/browse/remote/list','POST',{name:remote,path:$('#pisoremotepath').value||''});
  $('#pisoremotelist').innerHTML=d.error?`<p class=bad>${esc(d.error)}</p>`:`<div class=filegrid>${d.items.map(i=>`<div class=filecard><div style="font-size:30px">${i.dir?'📁':'💿'}</div><b>${esc(i.name)}</b><br><span class=muted>${i.dir?'folder':Math.round(i.size/1048576)+' MB'}</span><br>
  ${i.dir?`<button class=btn data-rp="${esc(i.rel)}" onclick="$('#pisoremotepath').value=this.dataset.rp;isoRemoteBrowse()">Open</button>`
@@ -1676,11 +1838,11 @@ async function isoRemoteBrowse(){const remote=$('#pisoremote').value;if(!remote)
 async function isoRemotePick(rel){const remote=$('#pisoremote').value;
  const dest=((PRECAT.iso.roots[0]||{}).path||'')+'/isos';
  const d=await api('/api/browse/remote/transfer','POST',{name:remote,path:rel,dest:dest,direction:'download'});
- if(d.error)return alert(d.error);$('#pisoprog').innerHTML=progBar(1,'Copying ISO from '+remote+'…');pollJobs();
+ if(d.error)return kirraAlert(d.error);$('#pisoprog').innerHTML=progBar(1,'Copying ISO from '+remote+'…');pollJobs();
  const iv=setInterval(async()=>{const j=await api('/api/jobs');const job=j.jobs.find(x=>x.id==d.id);
   if(!job){clearInterval(iv);return}$('#pisoprog').innerHTML=progBar(job.progress,'Remote ISO copy '+job.status);
   if(job.status!='running'){clearInterval(iv);
-   if(job.status=='done'){$('#piso').value=dest+'/'+rel.split('/').pop();isoInspect()}else alert('Remote ISO copy failed — see Log Viewer')}},2000)}
+   if(job.status=='done'){$('#piso').value=dest+'/'+rel.split('/').pop();isoInspect()}else kirraAlert('Remote ISO copy failed — see Log Viewer')}},2000)}
 function exportKind(){const r=document.querySelector('input[name=pexpkind]:checked');return r?r.value:'server'}
 function exportBody(){return {export_kind:exportKind(),filename:$('#pexpname').value||'KirraCustom-Windows.iso',
  server_folder:$('#pexpfolder').value,remote:$('#pexpremote').value,remote_path:$('#pexpremotepath').value}}
@@ -1698,7 +1860,7 @@ async function customIsoPlan(){const d=await api('/api/preinstall','POST',{actio
  <p class=muted>${esc(d.plan.tools.message)}</p>
  ${d.plan.warnings.map(w=>`<p class=caution>⚠ ${esc(w)}</p>`).join('')}
  <p class=muted>${esc(d.plan.never_bundled)} Computer name: ${esc(d.plan.computer_name)}</p>`;return d}
-async function customIsoCreate(){if(!confirm('Create bootable custom Windows ISO from your selected ISO + checklist? Source ISO is never modified or bundled.'))return;
+async function customIsoCreate(){if(!await kirraConfirm('Create bootable custom Windows ISO from your selected ISO + checklist? Source ISO is never modified or bundled.'))return;
  if(!adminPwCheck('plocalpw','plocalpw2'))return;const d=await api('/api/preinstall','POST',{action:'custom-iso',checklist:checklistForm(),...adminPwBody(),
  windows_iso:$('#piso').value,options:customOptions(),kirrawatch_token:kirraTokenVal('p'),...exportBody()});
  if(d.error){$('#pcustout').innerHTML=`<p class=bad>${esc(d.error)}</p>`;return}
@@ -1732,23 +1894,23 @@ let THISFILES=[],CURREMOTE='';
 function thisPick(files){THISFILES=files;$('#thislist').innerHTML='<div class=filegrid>'+files.map(f=>`<div class=filecard><div style="font-size:30px">${/\.(jpg|png|gif|webp)$/i.test(f.name)?'🖼':/\.(mp4|mkv|mov)$/i.test(f.name)?'🎬':'📄'}</div><b>${esc(f.webkitRelativePath||f.name)}</b><br><span class=muted>${Math.round(f.size/1024)} KB</span>${/\.(jpg|png|gif|webp)$/i.test(f.name)?`<br><img src="${URL.createObjectURL(f)}" style="max-width:100%;border-radius:8px">`:''}</div>`).join('')+'</div>'}
 async function thisFiles(){if(window.showOpenFilePicker){try{const hs=await showOpenFilePicker({multiple:true});const fs=[];for(const h of hs)fs.push(await h.getFile());thisPick(fs);return}catch(e){if(e.name=='AbortError')return}}$('#thisfile').click()}
 async function thisFolder(){if(window.showDirectoryPicker){try{const dh=await showDirectoryPicker();const fs=[];async function walk(d,pre){for await(const e of d.values()){if(e.kind=='file'){const f=await e.getFile();fs.push(f)}else if(fs.length<500)await walk(e,pre+e.name+'/')}}await walk(dh,'');thisPick(fs);return}catch(e){if(e.name=='AbortError')return}}$('#thisdir').click()}
-async function thisUpload(){const dest=$('#thisdest').value.trim();if(!dest)return alert('Enter destination folder on the logged-in device first');
- if(!THISFILES.length)return alert('Pick files or a folder from this computer first');
+async function thisUpload(){const dest=$('#thisdest').value.trim();if(!dest)return kirraAlert('Enter destination folder on the logged-in device first');
+ if(!THISFILES.length)return kirraAlert('Pick files or a folder from this computer first');
  let done=0;for(const f of THISFILES){await new Promise(res=>{const xhr=new XMLHttpRequest();
   xhr.open('POST','/api/browse/upload?dest='+encodeURIComponent(dest)+'&name='+encodeURIComponent(f.name));
   xhr.upload.onprogress=e=>{if(e.lengthComputable){const pc=Math.round((done+e.loaded/e.total)/THISFILES.length*100);
    $('#thisprog').innerHTML=progBar(pc,'Copying '+f.name)}};
   xhr.onload=()=>{let d={};try{d=JSON.parse(xhr.responseText)}catch(e){}
    $('#thisprog').innerHTML=progBar(Math.round((done+1)/THISFILES.length*100),d.error?('⚠ '+d.error):('✓ '+d.path));res()};
-  xhr.onerror=()=>{alert('Copy failed: '+f.name);res()};xhr.send(f)});done++}
+  xhr.onerror=()=>{kirraAlert('Copy failed: '+f.name);res()};xhr.send(f)});done++}
  toast('Copy to destination finished — see Log Viewer')}
 async function remoteAdd(cat){const b=cat=='network'
  ?{name:$('#nrname').value,type:$('#nrtype').value,params:{host:$('#nrhost').value,url:$('#nrhost').value,user:$('#nruser').value,pass:$('#nrpass').value,port:$('#nrport').value}}
  :{name:$('#crname').value,type:$('#crtype').value,params:{token:$('#crtoken').value,access_key_id:$('#crkey').value,secret_access_key:$('#crsecret').value,client_secret:$('#crsecret').value,endpoint:$('#crendpoint').value,region:$('#crendpoint').value,provider:'Other'}};
- const d=await api('/api/browse/remotes','POST',b);alert(d.error||('Remote saved: '+d.remote.name+'. '+d.note));if(!d.error)show('browse')}
-async function remoteTest(n){const d=await api('/api/browse/remote/test','POST',{name:n});alert(d.error||d.message)}
-async function remoteDelete(n){if(!confirm('Delete remote '+n+'? Files on the remote are not touched.'))return;
- const d=await api('/api/browse/remotes/delete','POST',{name:n});alert(d.error||('Deleted '+d.deleted));show('browse')}
+ const d=await api('/api/browse/remotes','POST',b);kirraAlert(d.error||('Remote saved: '+d.remote.name+'. '+d.note));if(!d.error)show('browse')}
+async function remoteTest(n){const d=await api('/api/browse/remote/test','POST',{name:n});kirraAlert(d.error||d.message)}
+async function remoteDelete(n){if(!await kirraConfirm('Delete remote '+n+'? Files on the remote are not touched.'))return;
+ const d=await api('/api/browse/remotes/delete','POST',{name:n});kirraAlert(d.error||('Deleted '+d.deleted));show('browse')}
 async function remoteBrowse(n,path){CURREMOTE=n;$('#rpath').value=path||'';
  const d=await api('/api/browse/remote/list','POST',{name:n,path:path||''});
  $('#rlist').innerHTML=d.error?`<p class=bad>${esc(d.error)}</p>`:`<p class=muted>${esc(n)}:/${esc(d.path)}</p><div class=filegrid>`+
@@ -1756,9 +1918,9 @@ async function remoteBrowse(n,path){CURREMOTE=n;$('#rpath').value=path||'';
   ${i.dir?`<button class=btn data-rp="${esc(i.rel)}" onclick="remoteBrowse(CURREMOTE,this.dataset.rp)">Open</button>`:`<a style="color:#2ee6a8" href="/api/browse/remote/download?remote=${encodeURIComponent(n)}&path=${encodeURIComponent(i.rel)}">⬇ Download here</a>`}
   <button class=btn data-rp="${esc(i.rel)}" onclick="remoteTransfer(this.dataset.rp,'download')">Copy to device</button></div>`).join('')+'</div>'}
 async function remoteTransfer(path,dir){const dest=dir=='download'?$('#rdown').value.trim():$('#rup').value.trim();
- if(!dest)return alert(dir=='download'?'Enter Download to folder first':'Enter Upload local file first');
+ if(!dest)return kirraAlert(dir=='download'?'Enter Download to folder first':'Enter Upload local file first');
  const d=await api('/api/browse/remote/transfer','POST',{name:CURREMOTE,path:path,dest:dest,direction:dir});
- if(d.error)return alert(d.error);$('#rprog').innerHTML=progBar(1,'Transfer started');pollJobs();
+ if(d.error)return kirraAlert(d.error);$('#rprog').innerHTML=progBar(1,'Transfer started');pollJobs();
  const iv=setInterval(async()=>{const j=await api('/api/jobs');const job=j.jobs.find(x=>x.id==d.id);
   if(!job){clearInterval(iv);return}$('#rprog').innerHTML=progBar(job.progress,job.status);
   if(job.status!='running'){clearInterval(iv);toast('Remote transfer '+job.status)}},1500)}
@@ -1773,7 +1935,7 @@ async function smart(n,el){el.textContent='Checking…';const d=await api('/api/
 async function browse(){const d=await api('/api/browse','POST',{root:$('#root').value,rel:$('#rel').value});
  $('#blist').innerHTML=d.error?`<p class=bad>${esc(d.error)}</p>`:`<div class=filegrid>${(d.items||[]).map(i=>`<div class=filecard><div style="font-size:30px">${i.dir?'📁':/\.(jpg|png|gif|webp)$/i.test(i.name)?'🖼':/\.(mp4|mkv|mov)$/i.test(i.name)?'🎬':/\.(mp3|wav)$/i.test(i.name)?'🎵':/\.pdf$/i.test(i.name)?'📕':'📄'}</div><b>${esc(i.name)}</b><br><span class=muted>${i.dir?'folder':Math.round(i.size/1024)+' KB'}</span><br>${i.dir?`<button class=btn data-rel="${esc(i.rel)}" onclick="$('#rel').value=this.dataset.rel;browse()">Open</button>`:`<a style="color:#2ee6a8" href="/api/extract?root=${encodeURIComponent($('#root').value)}&rel=${encodeURIComponent(i.rel)}">⬇ Extract</a>`}</div>`).join('')}</div>`}
 async function job(kind){const b=kind=='image'?{kind,source:$('#isrc').value,dest:$('#idest').value}:{kind,source:$('#csrc').value,dest:$('#cdest').value,confirm:$('#conf').value};
- const d=await api('/api/job','POST',b);alert(d.error||('Job started: '+d.id));pollJobs()}
+ const d=await api('/api/job','POST',b);kirraAlert(d.error||('Job started: '+d.id));pollJobs()}
 
 async function imgLibrary(){const root=$('#rlib').value.trim();const d=await api('/api/image/library','POST',{roots:root?[root]:null});
  $('#rliblist').innerHTML='<div class=filegrid>'+((d.images||[]).map(i=>`<div class=filecard><div style="font-size:30px">💾</div><b>${esc(i.name)}</b><br><span class=chip>${esc(i.format)}${i.compression?'+'+esc(i.compression):''}</span><span class=chip>${esc(i.size_human)}</span><br><span class=muted>${esc(i.path)}</span><br><button class=btn data-img="${esc(i.path)}">Select + inspect</button></div>`).join('')||'<p class=muted>No images found in library folders</p>')+'</div>';
@@ -1782,8 +1944,8 @@ async function imgInspect(){const d=await api('/api/image/browse','POST',{path:$
  $('#rinfo').textContent=d.error||JSON.stringify(d,null,1)}
 function imgBody(){return {path:$('#rimg2').value,dest:$('#rdest2').value,confirm:$('#rconf').value,expand:$('#rexpand').checked,boot_fix:$('#rboot').checked,shrink_ack:$('#rshrink').checked}}
 async function imgPlan(){const d=await api('/api/image/restore-plan','POST',imgBody());$('#rout').textContent=d.error||JSON.stringify(d,null,1)}
-async function imgRestore(){if(!confirm('Restore image to selected disk? Destination will be overwritten.'))return;
- const d=await api('/api/image/restore','POST',imgBody());alert(d.error||('Restore started: '+d.id));pollJobs()}
+async function imgRestore(){if(!await kirraConfirm('Restore image to selected disk? Destination will be overwritten.'))return;
+ const d=await api('/api/image/restore','POST',imgBody());kirraAlert(d.error||('Restore started: '+d.id));pollJobs()}
 async function imgConvert(){const d=await api('/api/image/convert','POST',{source:$('#cimg').value||$('#rimg2').value,dest:$('#cdest2').value,format:$('#cfmt').value});
  $('#rout').textContent=d.error||JSON.stringify(d,null,1)}
 let JOBPREV={};
@@ -1792,6 +1954,33 @@ function jobSpeed(j){const now=Date.now(),prev=JOBPREV[j.id];JOBPREV[j.id]={t:no
  const dp=(j.progress||0)-prev.p,dt=(now-prev.t)/1000;
  if(dp<=0||dt<=0)return 'working…';
  const rate=dp/dt;return rate.toFixed(1)+'%/s · ETA '+Math.max(0,Math.round((100-(j.progress||0))/rate))+'s'}
+
+let POSTAPPS=[],POSTALLOWED=[],POSTPATCH=[];
+function postAppFilter(){const q=($('#postappq')||{}).value||'',cat=($('#postappcat')||{}).value||'';
+ const el=$('#postapps');if(!el)return;
+ el.innerHTML=POSTAPPS.filter(a=>(!cat||a.category==cat)&&a.name.toLowerCase().includes(q.toLowerCase()))
+ .map((a,i)=>`<label class=gauge style="text-align:left"><input type=checkbox class=postuninstall value="${POSTAPPS.indexOf(a)}" ${a.protected?'disabled':''}> <b>${esc(a.name)}</b><br><small>${esc(a.category)} · ${esc(a.source)} ${esc(a.version||'')} ${a.protected?'· 🛡 protected':''}</small></label>`).join('')||'<p class=muted>No apps detected here — run portable on the Windows PC.</p>'}
+function postPatchFilter(){const q=($('#postpatchq')||{}).value||'';const el=$('#postpatchlist');if(!el)return;
+ el.innerHTML=POSTPATCH.filter(a=>a.name.toLowerCase().includes(q.toLowerCase()))
+ .map(a=>`<label class=gauge style="text-align:left"><input type=checkbox class=postpatchpick value="${POSTPATCH.indexOf(a)}" checked> <b>${esc(a.name)}</b><br><small>${esc(a.version)} → ${esc(a.available)} · ${esc(a.category)} · ${esc(a.id)}</small></label>`).join('')||'<p class=muted>No app updates listed here — run portable on the Windows PC, or tick Patch ALL.</p>'}
+function postPatchAll(on){document.querySelectorAll('.postpatchpick').forEach(e=>e.checked=on)}
+function postBody(){return {restore_point:$('#postrestore').checked,debloat:debloatSelection('post'),
+ customize:customizeSelection('post'),essential8:essential8Selection('post'),
+ kirrasecure:kirraSecureSelection('post'),kirraapps:kirraAppsSelection('post'),
+ install:[...document.querySelectorAll('.postinstallapp:checked')].map(e=>POSTALLOWED[+e.value]),patch_apps:$('#postpatch').checked,patch_pick:[...document.querySelectorAll('.postpatchpick:checked')].map(e=>POSTPATCH[+e.value]),patch_schedule:{enabled:$('#postsched').checked,frequency:$('#postschedfreq').value,day:$('#postschedday').value,time:$('#postschedtime').value},
+ uninstall:[...document.querySelectorAll('.postuninstall:checked')].map(e=>POSTAPPS[+e.value]),
+ intune:document.querySelector('input[name=postint]:checked').value,group_tag:$('#postgt').value}}
+async function postPlan(){const d=await api('/api/postinstall','POST',{action:'plan',...postBody()});
+ $('#postout').textContent=d.error||d.policy.summary+'\\n\\n'+d.policy.steps.join('\\n')}
+async function postScript(){const d=await api('/api/postinstall','POST',{action:'script',...postBody()});
+ if(d.error)return kirraAlert(d.error);const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([d.script],{type:'text/plain'}));a.download='post-install.ps1';a.click()}
+async function postApply(){if(!await kirraConfirm('Apply Post-Install on THIS PC? Restore point first if ticked. Admin/UAC may prompt.'))return;
+ const d=await api('/api/postinstall','POST',{action:'apply',...postBody()});
+ if(d.error)return kirraAlert(d.error);
+ const iv=setInterval(async()=>{const j=await api('/api/jobs');const job=(j.jobs||[]).find(x=>x.id==d.id);
+  if(!job){clearInterval(iv);return}$('#postprog').innerHTML=progBar(job.progress,'Post-Install '+job.status);
+  $('#postout').textContent=(job.log||[]).join('\\n');if(job.status!='running')clearInterval(iv)},1500)}
 async function pollJobs(){const d=await api('/api/jobs');const el=$('#jobs');
  if(el)el.innerHTML=d.jobs.map(j=>`<div class=card><b>${esc(j.kind)}</b> ${esc(j.source)} → ${esc(j.dest)} — <b class="${j.status=='error'?'bad':j.status=='done'?'good':'caution'}">${esc(j.status)}</b>
  ${progBar(j.progress,j.status=='running'?jobSpeed(j):j.status)}
@@ -1808,12 +1997,12 @@ setInterval(()=>{if(document.querySelector('#who').textContent)pollJobs()},5000)
 async function vssPlan(){const d=await api('/api/windows/vss-plan','POST',{source:$('#wsrc').value});$('#wout').textContent=JSON.stringify(d,null,1)}
 async function partPlan(){const d=await api('/api/windows/partition-plan','POST',{action:$('#wact').value,confirm:$('#wconf').value,params:{disk_number:+$('#wdisk').value,partition_number:+$('#wpart').value,drive_letter:$('#wletter').value,label:$('#wlabel').value,filesystem:$('#wfs').value,size_bytes:+$('#wsize').value}});$('#wout').textContent=JSON.stringify(d,null,1)}
 async function trimVol(){const d=await api('/api/windows/trim','POST',{drive_letter:$('#wtrim').value});$('#wout').textContent=JSON.stringify(d,null,1)}
-async function winJob(kind){const d=await api('/api/windows/'+kind,'POST',{source:$('#wbsrc').value,confirm:$('#wwipe').value});alert(d.error||('Job started: '+d.id))}
+async function winJob(kind){const d=await api('/api/windows/'+kind,'POST',{source:$('#wbsrc').value,confirm:$('#wwipe').value});kirraAlert(d.error||('Job started: '+d.id))}
 function bootSelect(){const r=document.querySelector('input[name=bsel]:checked');if(!r)return;$('#bdisk').value=r.value;const el=$('#bselected');if(el)el.innerHTML='✅ Selected USB: <b>'+esc(r.dataset.model)+'</b> · Serial <b>'+esc(r.dataset.serial)+'</b> · '+esc(r.value)+' — now Step 3: type ERASE + serial, then Create.';['bconf','bserial'].forEach(id=>{const x=document.getElementById(id);if(x)x.disabled=false});document.querySelectorAll('#boot-step3 + div button').forEach(b=>b.disabled=false);toast('USB selected: '+r.value)}
 async function bootPlan(){const d=await api('/api/bootusb/plan','POST',{path:$('#bdisk').value,confirm:$('#bconf').value,serial:$('#bserial').value});$('#bout').textContent=JSON.stringify(d,null,1)}
-async function bootCreate(){if(!confirm('Create KirraBoot USB? The WHOLE selected USB disk will be erased.'))return;
+async function bootCreate(){if(!await kirraConfirm('Create KirraBoot USB? The WHOLE selected USB disk will be erased.'))return;
  const d=await api('/api/bootusb/create','POST',{path:$('#bdisk').value,confirm:$('#bconf').value,serial:$('#bserial').value});
- if(d.error)return alert(d.error);toast('KirraBoot create started — watch progress');pollJobs()}
+ if(d.error)return kirraAlert(d.error);toast('KirraBoot create started — watch progress');pollJobs()}
 async function bootIsos(){const root=$('#broot');if(!root||!root.value.trim())return;
  const d=await api('/api/bootusb/isos','POST',{root:root.value});
  if(d.error){$('#blist2').innerHTML=esc(d.error);return}
@@ -1826,39 +2015,40 @@ async function bootIsos(){const root=$('#broot');if(!root||!root.value.trim())re
  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>bootDel(b.dataset.del));
  document.querySelectorAll('[data-persist]').forEach(b=>b.onclick=()=>bootPersist(b.dataset.persist))}
 async function bootUpload(files){const root=$('#broot').value.trim();
- if(!root)return alert('Enter the KIRRA_ISOS mount first (e.g. /mnt/usb or T:\\), then drop ISOs');
- for(const f of files){if(!f.name.toLowerCase().endsWith('.iso')){alert(f.name+': only .iso files');continue}
+ if(!root)return kirraAlert('Enter the KIRRA_ISOS mount first (e.g. /mnt/usb or T:\\), then drop ISOs');
+ for(const f of files){if(!f.name.toLowerCase().endsWith('.iso')){kirraAlert(f.name+': only .iso files');continue}
   await new Promise(res=>{const xhr=new XMLHttpRequest();
    xhr.open('POST','/api/bootusb/upload?root='+encodeURIComponent(root)+'&name='+encodeURIComponent(f.name));
    xhr.upload.onprogress=e=>{if(e.lengthComputable){const pc=Math.round(e.loaded/e.total*100);
      $('#bupbar').style.width=pc+'%';$('#bupmsg').textContent='Copying '+f.name+' — '+pc+'%'}};
    xhr.onload=()=>{let d={};try{d=JSON.parse(xhr.responseText)}catch(e){}
      $('#bupmsg').textContent=d.error?('⚠ '+f.name+': '+d.error):('✓ '+d.rel+' copied, sha256 '+d.sha256.slice(0,12)+'…');
-     if(d.error)alert(d.error);res()};
-   xhr.onerror=()=>{alert('Upload failed: '+f.name);res()};
+     if(d.error)kirraAlert(d.error);res()};
+   xhr.onerror=()=>{kirraAlert('Upload failed: '+f.name);res()};
    xhr.send(f)})}
  bootIsos()}
-async function bootAdd(){const d=await api('/api/bootusb/add','POST',{root:$('#broot').value,source:$('#biso').value});alert(d.error||('Added '+d.rel+' sha256 '+d.sha256.slice(0,12)+'…'));bootIsos()}
-async function bootDel(n){if(!confirm('Delete '+n+' from boot USB?'))return;const d=await api('/api/bootusb/delete','POST',{root:$('#broot').value,name:n});alert(d.error||('Deleted '+d.deleted));bootIsos()}
-async function bootPersist(n){const d=await api('/api/bootusb/persistence','POST',{root:$('#broot').value,iso:n,size_mb:4096});alert(d.error||(d.sidecar+' — '+d.note));bootIsos()}
+async function bootAdd(){const d=await api('/api/bootusb/add','POST',{root:$('#broot').value,source:$('#biso').value});kirraAlert(d.error||('Added '+d.rel+' sha256 '+d.sha256.slice(0,12)+'…'));bootIsos()}
+async function bootDel(n){if(!await kirraConfirm('Delete '+n+' from boot USB?'))return;const d=await api('/api/bootusb/delete','POST',{root:$('#broot').value,name:n});kirraAlert(d.error||('Deleted '+d.deleted));bootIsos()}
+async function bootPersist(n){const d=await api('/api/bootusb/persistence','POST',{root:$('#broot').value,iso:n,size_mb:4096});kirraAlert(d.error||(d.sidecar+' — '+d.note));bootIsos()}
 async function bootSync(){const d=await api('/api/bootusb/sync','POST',{root:$('#broot').value});$('#bout').textContent=d.error||d.message;bootIsos()}
 async function loadDl(){const d=await api('/api/downloads');const el=$('#dl');if(el)el.innerHTML=d.downloads.map(x=>x.file?`<p>${esc(x.label)}: <a style="color:#2ee6a8" href="/downloads/${encodeURIComponent(x.file)}">${esc(x.file)}</a> (${Math.round(x.size/1024)} KB)</p>`:`<p>${esc(x.label)}: <span class=muted>build pending</span></p>`).join('')}
-async function token(){if(!confirm('Generate NEW token? Old token stops immediately.'))return;const d=await api('/api/token','POST',{});$('#tok').textContent=d.token;$('#tokstatus').textContent='shown once, auto-hides in 60s';setTimeout(tokHide,60000)}
+async function token(){if(!await kirraConfirm('Generate NEW token? Old token stops immediately.'))return;const d=await api('/api/token','POST',{});$('#tok').textContent=d.token;$('#tokstatus').textContent='shown once, auto-hides in 60s';setTimeout(tokHide,60000)}
 function tokHide(){const e=$('#tok');if(e)e.textContent='';const st=$('#tokstatus');if(st)st.textContent='hidden'}
 async function tokCopy(){const v=$('#tok').textContent;if(!v)return toast('No token shown — generate first');await navigator.clipboard.writeText(v);toast('Token copied')}
-async function saveAcl(){const d=await api('/api/settings','POST',{allow:$('#allow').value,deny:$('#deny').value});alert(d.error||'ACL saved')}
+async function portLock(v){const d=await api('/api/portable-lock','POST',{lock:v});kirraAlert(d.error||(v?'Portable lock ON — login required next open (create admin if first time)':'Portable lock off — portable opens with no login, local-only'))}
+async function saveAcl(){const d=await api('/api/settings','POST',{allow:$('#allow').value,deny:$('#deny').value});kirraAlert(d.error||'ACL saved')}
 tabs();$('#diskrail').innerHTML='<h3>💽 Detected HDD / disks</h3><p class=muted>⏳ Detecting disks…</p>';$('#main').innerHTML=skeleton('KirraRescue');
 (async()=>{const me=await api('/api/me');if(me.error){$('#main').innerHTML=loadErr('dashboard',me);return}if(!me.user){$('#main').innerHTML=`<div class=card><h2>${me.setup?'Create admin account':'Sign in'}</h2>
- <input id=u placeholder="Username"><input id=p type=password placeholder="Password">
- ${me.setup?'':'<input id=otp placeholder="2FA code (only if enabled)" inputmode=numeric>'}
+ <input id=u placeholder="Username" autocomplete=username><input id=p type=password placeholder="Password" autocomplete=${me.setup?'new-password':'current-password'}>
+ ${me.setup?'<input id=p2 type=password placeholder="Confirm password" autocomplete=new-password>':'<input id=otp placeholder="2FA code (only if enabled)" inputmode=numeric>'}
  <button class=btn onclick="login(${me.setup})">${me.setup?'Create + sign in':'Sign in'}</button>
  ${me.setup?'<p class=guide>After creating, you get 10 recovery codes shown ONCE - save them. Forgot-password rescue. No backdoor, no default password.</p>':`<p><button class=btn onclick="document.getElementById('forgot').style.display='block'">Forgot password?</button></p><div id=forgot style="display:none"><h3>Reset password</h3><p class=muted>Recovery/backup code, 2FA code, or one-use reset file token from USB/share (console-created, 15 min). KirraNAS admin can also reset via SSO. Nothing set up + no physical access = no reset, by design.</p><input id=fu placeholder="Username"><input id=fcode placeholder="Recovery code / 2FA code / reset token"><label class=chip><input type=checkbox id=ffile> Reset file on USB/share (KIRRA-ADMIN-RESET.txt)</label><input id=fnew type=password placeholder="New password (8+)"><input id=fnew2 type=password placeholder="Confirm new password"><button class=btn onclick="forgotPw()">Reset password</button></div>`}
- <p class=muted>Or open from KirraNAS Installed Apps - Continue with KirraNAS (SSO).</p></div>`;tabs();return}
+ <p class=muted>Or open from KirraNAS Installed Apps - Continue with KirraNAS (SSO).</p>${essential8Card()}</div>`;tabs();return}
  $('#who').textContent=me.user;const _hr=hashRoute();show(_hr[0],_hr[1]);
  api('/api/preinstall').then(c=>{if(c&&c.boot_mode&&cur=='dashboard'&&!location.hash)show('preinstall')}).catch(()=>{})})();
-async function login(setup){const d=await api(setup?'/api/setup':'/api/login','POST',{user:$('#u').value,password:$('#p').value,otp:$('#otp')?$('#otp').value:''});if(d.error)alert(d.error);else{if(d.recovery_codes)alert('SAVE THESE RECOVERY CODES NOW — shown once, each works once:\\n\\n'+d.recovery_codes.join('\\n'));location.reload()}}
-async function forgotPw(){if($('#fnew').value!=$('#fnew2').value)return alert('New passwords do not match');const d=await api('/api/forgot-password','POST',{user:$('#fu').value,code:$('#fcode').value,reset_file:$('#ffile').checked,new_password:$('#fnew').value});alert(d.error||'Password reset — sign in with the new password'+(d.recovery_codes?'\\n\\nNEW recovery codes (save, shown once):\\n'+d.recovery_codes.join('\\n'):''));if(!d.error)location.reload()}
-async function acctAction(act){const d=await api('/api/account','POST',{action:act,password:$('#curpw')?$('#curpw').value:'',new_password:$('#newpw')?$('#newpw').value:'',otp:$('#totpcode')?$('#totpcode').value:''});if(d.error)return alert(d.error);let m=d.message||'Done';if(d.recovery_codes)m+='\\n\\nRecovery codes — save now, shown once:\\n'+d.recovery_codes.join('\\n');if(d.totp_uri)m+='\\n\\nAdd to authenticator app:\\n'+d.totp_uri+'\\nSecret: '+d.totp_secret+'\\nThen enter a code below and press Confirm 2FA.';alert(m);if(act=='totp-confirm'||act=='change-password')location.reload()}
+async function login(setup){if(setup&&$('#p').value!=$('#p2').value)return kirraAlert('Passwords do not match');const d=await api(setup?'/api/setup':'/api/login','POST',{user:$('#u').value,password:$('#p').value,otp:$('#otp')?$('#otp').value:''});if(d.error)kirraAlert(d.error);else{if(d.recovery_codes)await kirraAlert('SAVE THESE RECOVERY CODES NOW — shown once, each works once:\\n\\n'+d.recovery_codes.join('\\n'));location.reload()}}
+async function forgotPw(){if($('#fnew').value!=$('#fnew2').value)return kirraAlert('New passwords do not match');const d=await api('/api/forgot-password','POST',{user:$('#fu').value,code:$('#fcode').value,reset_file:$('#ffile').checked,new_password:$('#fnew').value});await kirraAlert(d.error||'Password reset — sign in with the new password'+(d.recovery_codes?'\\n\\nNEW recovery codes (save, shown once):\\n'+d.recovery_codes.join('\\n'):''));if(!d.error)location.reload()}
+async function acctAction(act){const d=await api('/api/account','POST',{action:act,password:$('#curpw')?$('#curpw').value:'',new_password:$('#newpw')?$('#newpw').value:'',otp:$('#totpcode')?$('#totpcode').value:''});if(d.error)return kirraAlert(d.error);let m=d.message||'Done';if(d.recovery_codes)m+='\\n\\nRecovery codes — save now, shown once:\\n'+d.recovery_codes.join('\\n');if(d.totp_uri)m+='\\n\\nAdd to authenticator app:\\n'+d.totp_uri+'\\nSecret: '+d.totp_secret+'\\nThen enter a code below and press Confirm 2FA.';await kirraAlert(m);if(act=='totp-confirm'||act=='change-password')location.reload()}
 </script></body></html>"""
 
 class Handler(BaseHTTPRequestHandler):
@@ -1874,6 +2064,8 @@ class Handler(BaseHTTPRequestHandler):
         try: return json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
         except Exception: return {}
     def user(self):
+        if portable_no_login() and _loopback(self.client_address[0]):
+            return "portable"
         tok = ""
         for part in (self.headers.get("Cookie") or "").split(";"):
             if part.strip().startswith("kr_session="): tok = part.strip()[11:]
@@ -1884,12 +2076,12 @@ class Handler(BaseHTTPRequestHandler):
         return not acl.get("allow") or user in acl["allow"]
     def do_GET(self):
         u = urlparse(self.path); q = parse_qs(u.query)
-        if u.path == "/health": return self.json({"ok": True, "app": "KirraRescue", "version": VERSION})
+        if u.path in ("/health", "/api/health"): return self.json({"ok": True, "app": "KirraRescue", "version": VERSION, "portable": PORTABLE, "no_login": portable_no_login()})
         if u.path in ("/icon.png", "/favicon.ico"):
             for p in [pathlib.Path(__file__).parent / "assets/icon.png", pathlib.Path(__file__).parent / "icon.png"]:
                 if p.exists(): return self.send_body(200, p.read_bytes(), "image/png")
             return self.send_body(404, b"", "image/png")
-        if u.path == "/":
+        if u.path in ("/", "/index.html", "/index", "/home"):
             return self.send_body(200, PAGE.replace("__VER__", VERSION), "text/html; charset=utf-8")
         if u.path == "/sso":
             cfg = load_cfg(); user = q.get("user", [""])[0]; tok = q.get("token", [""])[0]
@@ -1900,7 +2092,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json({"error": "SSO refused (bad token or ACL)"}, 403)
         user = self.user()
         if u.path == "/api/me":
-            return self.json({"user": user, "setup": not load_cfg().get("users")})
+            return self.json({"user": user, "setup": (not portable_no_login()) and not load_cfg().get("users"), "portable": PORTABLE, "no_login": portable_no_login(), "portable_lock": portable_lock()})
         if not user: return self.json({"error": "Sign in first"}, 401)
         if u.path == "/api/disks":
             expert = q.get("expert", ["0"])[0] == "1"
@@ -1935,8 +2127,17 @@ class Handler(BaseHTTPRequestHandler):
             _c = load_cfg(); _r = _c.get("users", {}).get(user, {})
             return self.json({"acl": _c.get("acl", {"allow": [], "deny": []}),
                               "recovery_codes_left": _acct.recovery_codes_left(_r) if _acct else 0,
-                              "totp_enabled": bool(_r.get("totp_secret"))})
+                              "totp_enabled": bool(_r.get("totp_secret")), "portable": PORTABLE, "no_login": portable_no_login(), "portable_lock": portable_lock()})
         if u.path == "/api/downloads": return self.json({"downloads": download_list()})
+        if u.path == "/api/postinstall":
+            if not _post: return self.json({"error": "postinstall module missing"}, 500)
+            return self.json(_post.catalogue())
+        if u.path == "/api/postinstall/apps":
+            if not _post: return self.json({"error": "postinstall module missing"}, 500)
+            return self.json(_post.installed_apps())
+        if u.path == "/api/postinstall/patchable":
+            if not _post: return self.json({"error": "postinstall module missing"}, 500)
+            return self.json(_post.patchable_apps())
         if u.path == "/api/preinstall":
             if not _pre: return self.json({"error": "preinstall module missing"}, 500)
             cat = _pre.catalogue(); cat["device"] = _pre.detect_device()
@@ -1966,7 +2167,7 @@ class Handler(BaseHTTPRequestHandler):
             f = _pimg.slot_file(DATA, q.get("slot", [""])[0], q.get("fmt", ["jpg"])[0])
             if not f: return self.json({"error": "No image stored in that slot yet"}, 404)
             return self.send_body(200, f.read_bytes(),
-                                  "image/jpeg" if f.suffix == ".jpg" else "image/png",
+                                  "image/jpeg" if f.suffix == ".jpg" else "image/bmp" if f.suffix == ".bmp" else "image/png",
                                   {"Cache-Control": "no-store"})
         if u.path == "/api/preinstall/download":
             name = pathlib.Path(q.get("file", [""])[0]).name
@@ -2087,6 +2288,11 @@ class Handler(BaseHTTPRequestHandler):
                     journal("Pre-install screensaver .scr",
                             q.get("name", [""])[0], user)
                     return self.json({"ok": True, "images": status})
+                if slot == "oemlogo":
+                    processed=_pimg.process_oem_logo(data,q.get("name",[""])[0])
+                    status=_pimg.save_oem_logo(DATA,processed,origin="this computer")
+                    journal("Pre-install OEM logo",processed["source"]["name"]+" -> 256x256 BMP",user)
+                    return self.json({"ok":True,"images":status,"processed":{"engine":processed["engine"],"source":processed["source"],"warnings":processed["warnings"]}})
                 if slot == "usericon":
                     processed = _pimg.process_user_icon(data, q.get("name", [""])[0])
                     status = _pimg.save_user_icon(DATA, processed,
@@ -2243,6 +2449,11 @@ class Handler(BaseHTTPRequestHandler):
         user = self.user()
         if not user: return self.json({"error": "Sign in first"}, 401)
         if u.path == "/api/logout": return self.json({"ok": True}, headers={"Set-Cookie": "kr_session=; Max-Age=0; Path=/"})
+        if u.path == "/api/portable-lock":
+            if not PORTABLE: return self.json({"error": "Installed/NAS mode always uses login/SSO — portable lock is portable-only"}, 400)
+            cfg["portable_lock"] = bool(b.get("lock")); save_cfg(cfg)
+            journal("Portable lock " + ("ON" if cfg["portable_lock"] else "off"), "", user)
+            return self.json({"ok": True, "portable": True, "portable_lock": cfg["portable_lock"], "no_login": portable_no_login()})
         if u.path == "/api/account":
             rec = cfg.get("users", {}).get(user, {})
             if not _acct or not check_pw(b.get("password", ""), rec.get("pw", "")):
@@ -2278,6 +2489,46 @@ class Handler(BaseHTTPRequestHandler):
                 journal("2FA disabled", user, user)
                 return self.json({"ok": True, "message": "2FA off"})
             return self.json({"error": "Unknown account action"}, 400)
+        if u.path == "/api/postinstall":
+            if not _post: return self.json({"error": "postinstall module missing"}, 500)
+            act = b.get("action")
+            policy = _post.build_policy(b)
+            if act == "plan":
+                return self.json({"ok": True, "policy": policy})
+            if act == "script":
+                journal("Post-Install script", policy["summary"], user)
+                return self.json({"ok": True, "policy": policy, "script": _post.script(policy)})
+            if act == "apply":
+                if os.name != "nt":
+                    return self.json({"error": "Apply runs on the Windows PC (portable mode). "
+                                               "Here on NAS/LXC use Preview / Download script."}, 400)
+                script_path = DATA / "post-install.ps1"
+                script_path.write_text(_post.script(policy))
+                jid = secrets.token_hex(4)
+                job = {"id": jid, "kind": "postinstall", "status": "running",
+                       "progress": 0, "log": ["Post-Install starting: " + policy["summary"]]}
+                JOBS[jid] = job
+                def _run_post():
+                    try:
+                        proc = subprocess.Popen(
+                            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                             "-File", str(script_path)],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                        for line in proc.stdout:
+                            line = line.rstrip()
+                            if line.startswith("KIRRA-PROGRESS"):
+                                try: job["progress"] = int(line.split()[1])
+                                except Exception: pass
+                            job["log"] = (job["log"] + [line])[-80:]
+                        proc.wait()
+                        job["status"] = "done" if proc.returncode == 0 else "error"
+                        job["progress"] = 100 if proc.returncode == 0 else job["progress"]
+                    except Exception as e:
+                        job["status"] = "error"; job["log"].append(str(e))
+                    journal("Post-Install apply", policy["summary"], user, job["status"])
+                threading.Thread(target=_run_post, daemon=True).start()
+                return self.json({"ok": True, "id": jid, "policy": policy})
+            return self.json({"error": "unknown postinstall action"}, 400)
         if u.path == "/api/preinstall":
             if not _pre: return self.json({"error": "preinstall module missing"}, 500)
             try:
@@ -2868,6 +3119,9 @@ def _cli_reset(args):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--port", type=int, default=PORT)
+    ap.add_argument("--host", default=os.environ.get("KIRRARESCUE_HOST", "127.0.0.1" if PORTABLE else "0.0.0.0"))
+    ap.add_argument("--portable", action="store_true", help="portable: no login, 127.0.0.1 only, data beside folder")
+    ap.add_argument("--portable-lock", action="store_true", help="portable but require login")
     ap.add_argument("--reset-admin", metavar="USER",
                     help="console/SSH only: reset admin password + new recovery codes")
     ap.add_argument("--create-reset-file", metavar="USER",
@@ -2879,6 +3133,9 @@ def main():
     a = ap.parse_args()
     if a.reset_admin or a.create_reset_file or a.enable_first_setup:
         return _cli_reset(a)
-    journal("KirraRescue started", f"v{VERSION} port {a.port}")
-    ThreadingHTTPServer(("0.0.0.0", a.port), Handler).serve_forever()
+    if a.portable_lock: os.environ["KIRRARESCUE_PORTABLE_LOCK"] = "1"
+    host = "127.0.0.1" if PORTABLE else a.host
+    journal("KirraRescue started", f"v{VERSION} {host}:{a.port} portable={PORTABLE} no_login={portable_no_login()}")
+    print(f"KirraRescue v{VERSION} http://{host}:{a.port}/" + (" portable, no login, local-only" if portable_no_login() else ""), flush=True)
+    ThreadingHTTPServer((host, a.port), Handler).serve_forever()
 if __name__ == "__main__": main()

@@ -8,8 +8,8 @@ if %errorlevel% neq 0 (
   exit /b
 )
 rem KirraRescue Windows build - run on Windows desktop (Rasel test build).
-rem Produces downloads\KirraRescue-Setup-0.5.9.exe, downloads\KirraRescue-0.5.9.msi
-rem and downloads\KirraRescue-Portable-0.5.9.zip (portable: unzip, run
+rem Produces downloads\KirraRescue-Setup-0.6.9.exe, downloads\KirraRescue-0.6.9.msi
+rem and downloads\KirraRescue-Portable-0.6.9.zip (portable: unzip, run
 rem Start-KirraRescue.cmd, no install/registry, data beside folder).
 rem User download = Setup EXE / MSI / Portable ZIP only, never this build kit.
 setlocal EnableExtensions EnableDelayedExpansion
@@ -18,13 +18,14 @@ set "ROOT=%~dp0..\.."
 set "DOWNLOADS=%ROOT%\downloads"
 if not exist "%DOWNLOADS%" mkdir "%DOWNLOADS%"
 set "LOG=%DOWNLOADS%\build.log"
-echo KirraRescue build 0.5.9 started %DATE% %TIME% > "%LOG%"
+echo KirraRescue build 0.6.9 started %DATE% %TIME% > "%LOG%"
 echo Log file: %LOG%
 echo.
 echo === Checking source files ===
 if not exist "..\..\LICENSE" (echo ERROR: missing source file ..\..\LICENSE & echo ERROR: missing source file ..\..\LICENSE>>"%LOG%" & goto :fail)
 if not exist "..\..\VERSION" (echo ERROR: missing source file ..\..\VERSION & echo ERROR: missing source file ..\..\VERSION>>"%LOG%" & goto :fail)
 if not exist "..\..\app.py" (echo ERROR: missing source file ..\..\app.py & echo ERROR: missing source file ..\..\app.py>>"%LOG%" & goto :fail)
+if not exist "..\..\account_recovery.py" (echo ERROR: missing source file ..\..\account_recovery.py & goto :fail)
 if not exist "..\..\recovery.py" (echo ERROR: missing source file ..\..\recovery.py & echo ERROR: missing source file ..\..\recovery.py>>"%LOG%" & goto :fail)
 if not exist "..\..\windows_engine.py" (echo ERROR: missing source file ..\..\windows_engine.py & echo ERROR: missing source file ..\..\windows_engine.py>>"%LOG%" & goto :fail)
 if not exist "..\..\boot_usb.py" (echo ERROR: missing source file ..\..\boot_usb.py & echo ERROR: missing source file ..\..\boot_usb.py>>"%LOG%" & goto :fail)
@@ -45,7 +46,7 @@ if not exist "Build-Portable.ps1" (echo ERROR: missing source file Build-Portabl
 if not exist "portable\Start-KirraRescue.cmd" (echo ERROR: missing source file portable\Start-KirraRescue.cmd & goto :fail)
 if not exist "portable\README.txt" (echo ERROR: missing source file portable\README.txt & goto :fail)
 set /p FILEVERSION=<"..\..\VERSION"
-if not "%FILEVERSION%"=="0.5.9" (echo ERROR: VERSION_MISMATCH file=%FILEVERSION% script=0.5.9 - update Build-All/ISS/WXS together & goto :fail)
+if not "%FILEVERSION%"=="0.6.9" (echo ERROR: VERSION_MISMATCH file=%FILEVERSION% script=0.6.9 - update Build-All/ISS/WXS together & goto :fail)
 echo All source files present.
 echo All source files present.>>"%LOG%"
 echo.
@@ -152,31 +153,31 @@ echo === Building Setup EXE ===
 "%ISCC%" KirraRescue.iss >>"%LOG%" 2>&1
 set "BUILD_RC=!ERRORLEVEL!"
 if not "!BUILD_RC!"=="0" (echo ERROR: Inno Setup build FAILED exit code !BUILD_RC! - see %LOG% & type "%LOG%" & goto :fail)
-if not exist "%DOWNLOADS%\KirraRescue-Setup-0.5.9.exe" (echo ERROR: EXE not created: %DOWNLOADS%\KirraRescue-Setup-0.5.9.exe & goto :fail)
-echo EXE OK: %DOWNLOADS%\KirraRescue-Setup-0.5.9.exe
+if not exist "%DOWNLOADS%\KirraRescue-Setup-0.6.9.exe" (echo ERROR: EXE not created: %DOWNLOADS%\KirraRescue-Setup-0.6.9.exe & goto :fail)
+echo EXE OK: %DOWNLOADS%\KirraRescue-Setup-0.6.9.exe
 echo.
 echo === Building MSI ===
-"%WIX%" build KirraRescue.wxs -o "%DOWNLOADS%\KirraRescue-0.5.9.msi" >>"%LOG%" 2>&1
+"%WIX%" build KirraRescue.wxs -o "%DOWNLOADS%\KirraRescue-0.6.9.msi" >>"%LOG%" 2>&1
 set "BUILD_RC=!ERRORLEVEL!"
 if not "!BUILD_RC!"=="0" (echo ERROR: WiX MSI build FAILED exit code !BUILD_RC! - see %LOG% & type "%LOG%" & goto :fail)
-if not exist "%DOWNLOADS%\KirraRescue-0.5.9.msi" (echo ERROR: MSI not created: %DOWNLOADS%\KirraRescue-0.5.9.msi & goto :fail)
-echo MSI OK: %DOWNLOADS%\KirraRescue-0.5.9.msi
+if not exist "%DOWNLOADS%\KirraRescue-0.6.9.msi" (echo ERROR: MSI not created: %DOWNLOADS%\KirraRescue-0.6.9.msi & goto :fail)
+echo MSI OK: %DOWNLOADS%\KirraRescue-0.6.9.msi
 echo.
 echo === Building Portable ZIP (no install, no registry) ===
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Build-Portable.ps1" -Version 0.5.9 >>"%LOG%" 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Build-Portable.ps1" -Version 0.6.9 >>"%LOG%" 2>&1
 set "BUILD_RC=!ERRORLEVEL!"
 if not "!BUILD_RC!"=="0" (echo ERROR: Portable ZIP build FAILED exit code !BUILD_RC! - see %LOG% & type "%LOG%" & goto :fail)
-if not exist "%DOWNLOADS%\KirraRescue-Portable-0.5.9.zip" (echo ERROR: Portable ZIP not created: %DOWNLOADS%\KirraRescue-Portable-0.5.9.zip & goto :fail)
-echo Portable OK: %DOWNLOADS%\KirraRescue-Portable-0.5.9.zip
+if not exist "%DOWNLOADS%\KirraRescue-Portable-0.6.9.zip" (echo ERROR: Portable ZIP not created: %DOWNLOADS%\KirraRescue-Portable-0.6.9.zip & goto :fail)
+echo Portable OK: %DOWNLOADS%\KirraRescue-Portable-0.6.9.zip
 
 echo [6/6] SHA-256 checksums...
-powershell -NoProfile -Command "Get-ChildItem '%DOWNLOADS%\KirraRescue-*0.5.9*' -File | Where-Object Name -notmatch 'sha256$' | ForEach-Object { (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() + '  ' + $_.Name } | Set-Content '%DOWNLOADS%\SHA256SUMS-0.5.9.txt'; Get-Content '%DOWNLOADS%\SHA256SUMS-0.5.9.txt'"
+powershell -NoProfile -Command "Get-ChildItem '%DOWNLOADS%\KirraRescue-*0.6.9*' -File | Where-Object Name -notmatch 'sha256$' | ForEach-Object { (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() + '  ' + $_.Name } | Set-Content '%DOWNLOADS%\SHA256SUMS-0.6.9.txt'; Get-Content '%DOWNLOADS%\SHA256SUMS-0.6.9.txt'"
 echo.
 echo === DONE - output files ===
 dir "%DOWNLOADS%"
 echo Done %DATE% %TIME%>>"%LOG%"
 echo.
-echo SUCCESS. Install: downloads\KirraRescue-Setup-0.5.9.exe  or MSI, or unzip downloads\KirraRescue-Portable-0.5.9.zip and run Start-KirraRescue.cmd
+echo SUCCESS. Install: downloads\KirraRescue-Setup-0.6.9.exe  or MSI, or unzip downloads\KirraRescue-Portable-0.6.9.zip and run Start-KirraRescue.cmd
 pause
 exit /b 0
 :fail

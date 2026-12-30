@@ -5,7 +5,7 @@
 ; recovery.py + windows_engine.py native disk engine, admin elevation)
 ; bundled, or connect to KirraNAS/Rescue server from tray menu.
 #define MyAppName "KirraRescue"
-#define MyAppVersion "0.5.9"
+#define MyAppVersion "0.6.9"
 #define MyAppPublisher "KirraSyncAU"
 
 [Setup]
@@ -33,6 +33,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Source: "..\windows\KirraRescueTray.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "kirrarescue.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\app.py"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\account_recovery.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\recovery.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\windows_engine.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\boot_usb.py"; DestDir: "{app}"; Flags: ignoreversion
@@ -43,6 +44,7 @@ Source: "..\..\preinstall_drivers.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\preinstall_kirraapps.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\preinstall_essential8.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\preinstall_kirrasecure.py"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\postinstall.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\image_restore.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\browse_sources.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\windows_iso.py"; DestDir: "{app}"; Flags: ignoreversion
@@ -56,8 +58,8 @@ Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Name: "{commonappdata}\KirraRescue"; Permissions: users-modify
 
 [Icons]
-Name: "{group}\KirraRescue"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\KirraRescueTray.ps1"""; IconFilename: "{app}\kirrarescue.ico"
-Name: "{group}\Open KirraRescue in browser"; Filename: "http://127.0.0.1:8772/"
+Name: "{group}\KirraRescue"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\KirraRescueTray.ps1"" -Open"; IconFilename: "{app}\kirrarescue.ico"
+Name: "{group}\Open KirraRescue in browser"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\KirraRescueTray.ps1"" -Open"; IconFilename: "{app}\kirrarescue.ico"
 Name: "{group}\Uninstall KirraRescue"; Filename: "{uninstallexe}"
 Name: "{commonstartup}\KirraRescue Tray"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\KirraRescueTray.ps1"""; IconFilename: "{app}\kirrarescue.ico"
 
@@ -65,7 +67,7 @@ Name: "{commonstartup}\KirraRescue Tray"; Filename: "powershell.exe"; Parameters
 Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "KirraRescueTray"; ValueData: "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\KirraRescueTray.ps1"""; Flags: uninsdeletevalue
 
 [Run]
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\KirraRescueTray.ps1"""; Description: "Start KirraRescue tray icon"; Flags: postinstall nowait skipifsilent runasoriginaluser
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\KirraRescueTray.ps1"" -Open"; Description: "Open KirraRescue portal in browser"; Flags: postinstall nowait skipifsilent runasoriginaluser
 
 [UninstallDelete]
 Type: files; Name: "{commonappdata}\KirraRescue\tray-config.json"; Check: DeleteData
