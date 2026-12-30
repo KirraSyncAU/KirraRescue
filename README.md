@@ -57,6 +57,25 @@ not start or a disk is failing.
 See [docs/PLAN.md](docs/PLAN.md) for the phased plan shared with
 KirraDisk.
 
+## Help → About
+
+KirraRescue is planning-stage: there is no ISO or UI yet. When the UI ships it will follow the Kirra standard: **❓ Help →
+⭐ About** inside Help (no separate About tab), small version in the
+header/footer clicking through to About, and Copy system info
+(version + browser only, no passwords or tokens). Until then this section
+is the About page:
+
+- **Version/build:** no release yet (planning) — see
+  [releases/updates](https://github.com/KirraSyncAU/KirraRescue/releases) and
+  [changelog](https://github.com/KirraSyncAU/KirraRescue/blob/main/CHANGELOG.md)
+- **Repository:** [github.com/KirraSyncAU/KirraRescue](https://github.com/KirraSyncAU/KirraRescue) ·
+  **Organisation:** [github.com/KirraSyncAU](https://github.com/KirraSyncAU)
+- **Report an issue:** [github.com/KirraSyncAU/KirraRescue/issues](https://github.com/KirraSyncAU/KirraRescue/issues)
+  — include your OS/browser and what you expected; never include passwords or tokens
+- **Credit:** concept, idea and project management — **Rasel Mahmud**
+  (founder); developers **Ashi and Arizrah** on his team
+- **Licence:** MIT · **Copyright contact:** KirraSyncAU@gmail.com
+
 ## About KirraSyncAU
 
 KirraSyncAU builds open, secure, subscription-free software. KirraRescue
