@@ -1,6 +1,6 @@
 # <img src="../assets/icon.png" width="32" alt="KirraRescue icon"> KirraRescue — Help & How-To Guide
 
-KirraRescue v0.5.9 · port 8772 · Concept, founder and project management:
+KirraRescue v0.6.0 · port 8772 · Concept, founder and project management:
 **Rasel Mahmud**. Developers: Ashi and Arizrah. MIT · KirraSyncAU@gmail.com
 
 > **Golden rule:** image a failing disk first, recover from the image,
@@ -310,3 +310,24 @@ layout is disabled on touch — tap a disk for the same actions.
   install steps; export the bundle instead and use manual Setup.
 - **Token stopped working:** a NEW token was generated — re-enter it
   in the agent, or generate again and update every agent.
+
+## Forgot admin password / account recovery
+
+Recovery codes (setup, shown once), 2FA, KirraNAS admin SSO reset, console/SSH reset, one-use reset file on USB/share, first-setup only from console. No backdoor/default password. Full guide: [ACCOUNT-RECOVERY.md](ACCOUNT-RECOVERY.md)
+
+## Account recovery — forgot admin password
+![Login and forgot password](screenshots/34-login-forgot-password.png)
+![Settings account security](screenshots/35-settings-account-security.png)
+First setup gives **10 recovery codes shown once** — save them in a
+password manager. Forgot password: recovery/backup code, or 2FA
+authenticator code, or one-use reset file on USB/share created from
+the host console (15 min expiry). KirraNAS admin can reset this app
+user via SSO. Physical access: console/SSH
+`python3 app.py --reset-admin <user>`, reset file
+`--create-reset-file <user> --reset-dir /media/usb`, first-setup
+wizard `--enable-first-setup` (console only). Settings → Account
+security: change password, regenerate codes, set up/disable 2FA.
+Lockout after failures, every reset audit-logged.
+**Nothing set up + no physical access = no reset, by design — no
+backdoor, no default password.** Full guide:
+[ACCOUNT-RECOVERY.md](ACCOUNT-RECOVERY.md)
