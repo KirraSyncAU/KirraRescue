@@ -1,0 +1,8 @@
+services:
+  kirrarescue:
+    image: python:3.12-slim
+    command: python3 /app/app.py --port 8772
+    ports: ["8772:8772"]
+    volumes: ["./:/app:ro", "/srv/kirra-apps/kirrarescue:/srv/kirra-apps/kirrarescue"]
+    privileged: true  # disk access; native/LXC preferred for rescue work
+    restart: unless-stopped

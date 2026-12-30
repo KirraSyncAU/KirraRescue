@@ -1,4 +1,6 @@
-# KirraRescue — bootable live rescue ISO
+# <img src="assets/icon.png" width="32" alt="KirraRescue icon"> KirraRescue — bootable live rescue ISO
+
+**Help & how-to (every feature, with screenshots): [docs/HELP.md](docs/HELP.md)**
 
 **Boot from USB, rescue the disk. No subscription, no limitations.**
 
@@ -9,17 +11,63 @@ forms: KirraDisk is the installed app (also bundled in KirraNAS OS),
 KirraRescue is the standalone rescue USB/ISO you boot when a machine will
 not start or a disk is failing.
 
-> **Status: planning / Phase 4 of the KirraDisk roadmap.** The KirraDisk
-> engine comes first (health, imaging and clone shipped in KirraDisk
-> v0.2.0); this repo will package it in rescue mode. No ISO is published
-> yet — nothing here is ready to download.
+> **Status: v0.3.0 built 30 Dec 2026, release held for Rasel's hardware test.**
+> Same KirraNAS base ISO + KirraRescue app default-installed, Rescue branding
+> applied. No ISO published yet.
 
-## What it will do
+## Install
+- **ISO (recommended for rescue):** KirraNAS base + Rescue default — build with
+  `../KirraNAS/build-iso.sh --app=rescue` (amd64), boot USB, open `http://<address>:8772`.
+- **Native:** `sudo ./install.sh` · **Docker:** `docker compose up -d` (privileged;
+  native/LXC preferred for disk work) · **LXC:** Debian container + native install.
+- **From KirraNAS:** App Store → KirraRescue (Default section, user choice) →
+  Installed Apps → Continue with KirraNAS (SSO) or Rescue own login.
+- Screenshot pattern: small shield icon header (assets/icon.png), SOP dashboard.
+- **Windows desktop (native engine):** Setup EXE / MSI / **Portable ZIP**
+  (build on Windows: `desktop/windows-installer/Build-All.cmd` auto-installs
+  all build tools and produces all three; user download is Setup EXE / MSI /
+  Portable ZIP only). Portable: unzip anywhere, `Start-KirraRescue.cmd`,
+  tray opens browser, config/data beside folder in `data\`, no installation,
+  no registry, elevation only for raw-disk work (`Start-KirraRescue.cmd admin`).
+  Needs Python 3.12 for the local service; connect-to-server tray mode needs none.
+  Shield tray icon opens KirraRescue in the browser; Start local service
+  elevates to admin for raw disk access. Native: internal/USB/SD detection,
+  SMART/NVMe health, browse NTFS/FAT/exFAT/ReFS, recovery carving, VSS live
+  image/clone + expand + boot fix, partition studio, benchmark/TRIM/wipe,
+  KirraBoot USB creator. ZFS/Btrfs/ext/GRUB/md-RAID: NAS/boot-ISO only,
+  stated plainly in UI. Config/data: `ProgramData\KirraRescue`.
+- **KirraBoot USB (drag-and-drop multiboot):** Boot USB tab — create
+  once (USB/removable only, ERASE + serial confirm, verified), then
+  just drag & drop .iso files into the **ISO folder** on the visible
+  KIRRA_ISOS drive in Explorer/Finder, no app needed. One USB holds
+  many ISOs (subfolders + spaces OK), boot menu scans /ISO at boot,
+  app syncs the saved menu on plug-in as fallback. Drag-drop upload
+  in the tab too, with progress/checksum, free space, delete,
+  persistence sidecar. Secure Boot not signed yet (disable or future
+  shim/MOK); Windows ISO boot needs wimboot (deferred).
+- **Linux desktop:** `sudo apt install ./downloads/kirrarescue_0.5.9_all.deb` or
+  `./desktop/linux/install-desktop.sh`. Tray autostart (.desktop), systemd user service
+  `systemctl --user enable --now kirrarescue`, same tray menu, opens browser to
+  `http://127.0.0.1:8772` or the connected server (remembered).
 
-- Boot **BIOS + UEFI**, on **64-bit (amd64, full)** and **32-bit (i386,
-  limited mode with warning/disclaimer)** hardware.
+## What it does (v1; deferred list in docs/PARITY-CHECKLIST.md)
+
+- Boot **BIOS + UEFI**, **64-bit (amd64) only** (KirraNAS i386 is the sole 32-bit exception).
 - Run from RAM/USB, **never auto-mount disks**, and open the KirraDisk
   graphical UI locally or over the LAN.
+- **Disk detection** — every disk attached to the machine running the
+  Rescue service: internal SATA/SAS/NVMe HDD/SSD, USB HDD/SSD/flash/
+  enclosures, SD/MMC and virtual disks (loop/ram under Expert toggle).
+  Model/serial/size/interface, USB/Removable/System/Pool badges,
+  partitions/filesystems/mountpoints and protection reason. Rescan
+  button + 5-second auto-refresh: plug in a USB disk and it appears
+  with a toast and a Log Viewer entry, no restart. Browse sources (device drives / this computer / network share rclone / Kirra cloud share), browse/extract,
+  image, clone, SMART and read-only surface scan work on USB and
+  internal disks equally (clone destination: typed ERASE, system/
+  pool/mounted/same/smaller refused, unmounted USB allowed). USB
+  SMART tries SAT pass-through, else plainly says the bridge does not
+  pass SMART. Note: connected to a NAS server you see NAS-attached
+  disks; local tray mode sees this PC's internal + USB disks.
 - **Disk health** — Good / Caution / Bad verdict with plain-English
   reasons, SMART/NVMe detail, temperature, power-on hours, self-tests,
   read-only surface scan with a visual sector map.
@@ -32,7 +80,7 @@ not start or a disk is failing.
   backup/restore, filesystem check/repair.
 - **Boot repair** — detect BIOS/UEFI and EFI System Partition, repair
   GRUB/EFI/MBR boot, fix fstab UUIDs, back up boot sectors first.
-- **Data recovery** — deleted-file and lost-partition recovery, file
+- **Data recovery (built v0.1.3)** — deleted/formatted/RAW/lost-partition/carving scan, live results, preview, pause/resume, session save/export/import, recover to different disk with report; file
   carving with preview. Golden rule: **image first, recover from the
   image, never write recovered files back to the source disk.**
 - **Forensics mode** (later, explicit) — write-block acquisition,
@@ -57,43 +105,6 @@ not start or a disk is failing.
 See [docs/PLAN.md](docs/PLAN.md) for the phased plan shared with
 KirraDisk.
 
-## ⬇ Agent / ISO download
-
-**Planning stage: no KirraRescue ISO or agent exists yet — there
-is nothing to download, and no placeholder binary/ISO is
-offered.**
-
-When KirraRescue ships, downloads will follow the Kirra agent
-download standard (see KirraNAS `docs/agent-download-standard.md`):
-the Rescue boot ISO (and any deployment agent in it, which
-auto-discovers deployment servers and connects by login or token)
-listed with version, SHA-256 computed from the real built file,
-size, and boot/install steps, in the portal's **Integrations →
-Agent download** section and on GitHub releases. No ISO/binary is
-committed to GitHub; a file is downloadable from a portal only
-when the real built file is placed in `agent-downloads/`,
-otherwise the build/source route is linked. Nothing is published
-until it boots and works on real hardware.
-
-## Help → About
-
-KirraRescue is planning-stage: there is no ISO or UI yet. When the UI ships it will follow the Kirra standard: **❓ Help →
-⭐ About** inside Help (no separate About tab), small version in the
-header/footer clicking through to About, and Copy system info
-(version + browser only, no passwords or tokens). Until then this section
-is the About page:
-
-- **Version/build:** no release yet (planning) — see
-  [releases/updates](https://github.com/KirraSyncAU/KirraRescue/releases) and
-  [changelog](https://github.com/KirraSyncAU/KirraRescue/blob/main/CHANGELOG.md)
-- **Repository:** [github.com/KirraSyncAU/KirraRescue](https://github.com/KirraSyncAU/KirraRescue) ·
-  **Organisation:** [github.com/KirraSyncAU](https://github.com/KirraSyncAU)
-- **Report an issue:** [github.com/KirraSyncAU/KirraRescue/issues](https://github.com/KirraSyncAU/KirraRescue/issues)
-  — include your OS/browser and what you expected; never include passwords or tokens
-- **Credit:** concept, idea and project management — **Rasel Mahmud**
-  (founder); developers **Ashi and Arizrah** on his team
-- **Licence:** MIT · **Copyright contact:** KirraSyncAU@gmail.com
-
 ## About KirraSyncAU
 
 KirraSyncAU builds open, secure, subscription-free software. KirraRescue
@@ -105,3 +116,40 @@ Licence: MIT (see [LICENSE](LICENSE)). Upstream open-source tools are
 credited and used unmodified where possible; they remain under their own
 licences. Copyright contact: **KirraSyncAU@gmail.com**
 (see [COPYRIGHT.md](COPYRIGHT.md)).
+
+Pre-Install Checklist: see [docs/PREINSTALL.md](docs/PREINSTALL.md) —
+⭐ Debloat + Windows customisation submenus (Privacy/AI, Optimize,
+Theme/Taskbar/Start/Explorer incl. 🖼 **Wallpaper / Lock / Logon
+images** (separate slots + same-image toggle; browse server/NAS, this
+computer picker/drag-drop, network/rclone; preview; validated +
+centre-cropped/resized 1920x1080 JPG+PNG into KirraPreInstall/assets,
+OEM `C:\Windows\Web\Wallpaper\Kirra` + `backgroundDefault.jpg`,
+lock-screen registry policy; Pillow or pure-Python PNG fallback),
+Region, Accounts/OOBE, Apps/WinGet,
+Drivers (drag-drop folder/zip, brand-site collect guide, pnputil +
+Windows Update + brand agent automation, missing-driver report, DISM
+inject commands), Kirra apps (KirraWatch agent MSI upload/GitHub
+latest, masked token; Backup/Rescue/Deploy/NVR optional), Essential
+Eight ML1/ML2/ML3 suggest+apply with report, KirraSecure Firewall
+(Windows Firewall + DNS filtering/ad-blocker categories, app
+allow/block, allowlist, IP feeds, schedules, KirraWatch report;
+Defender stays default note only), screensaver .scr/
+slideshow + login user icon, Branding), Windows ISO **Browse & select** (server/NAS,
+this computer picker/drag-drop, network/cloud rclone), export
+destination browse (server folder / this-computer save picker /
+rclone-cloud), and **Create bootable custom Windows ISO** from your
+own official ISO + checklist with progress + sha256 (xorriso/
+genisoimage or oscdimg/ADK to rebuild; DISM/wimlib only to service
+install.wim; Windows never bundled).
+
+Architecture focus (Rasel, 30 Dec 2026): **64-bit only** for KirraRescue/KirraDeploy/KirraCloud/OEM/Windows apps; KirraNAS 32-bit i386 is the sole exception for now. No i386 Rescue/Deploy ISO work; Rescue ISO future amd64 build on hub5 when Rasel says.
+
+## Screenshots
+
+![KirraRescue dashboard](docs/screenshots/01-dashboard.png)
+
+![Data recovery](docs/screenshots/05-data-recovery.png)
+
+![Pre-Install checklist](docs/screenshots/12-preinstall-checklist.png)
+
+Full illustrated guide: [docs/HELP.md](docs/HELP.md) · Agent/ISO download status: [docs/AGENT-DOWNLOAD.md](docs/AGENT-DOWNLOAD.md)

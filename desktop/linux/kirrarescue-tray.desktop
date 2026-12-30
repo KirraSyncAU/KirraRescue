@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=KirraRescue
+Comment=Rescue any machine - tray icon opens KirraRescue in your browser
+Exec=/opt/kirrarescue/desktop/linux/kirrarescue-tray.py
+Icon=/opt/kirrarescue/assets/icon.png
+Terminal=false
+Categories=System;Utility;
+X-GNOME-Autostart-enabled=true

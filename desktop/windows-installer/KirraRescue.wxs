@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- KirraRescue Desktop MSI (WiX 5). Build: Build-All.cmd
+     User download is Setup EXE / MSI / Portable ZIP, never a build kit. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="KirraRescue" Manufacturer="KirraSyncAU" Version="0.5.9"
+           UpgradeCode="7c4e2a91-3b6d-4f08-9e51-2a91c4e73b6e" Scope="perMachine">
+    <MajorUpgrade DowngradeErrorMessage="A newer KirraRescue is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="KirraRescueIcon" SourceFile="kirrarescue.ico" />
+    <Property Id="ARPPRODUCTICON" Value="KirraRescueIcon" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLDIR" Name="KirraRescue">
+        <Component Id="TrayFiles" Guid="7c4e2a91-3b6d-4f08-9e51-2a91c4e73b70">
+          <File Source="..\windows\KirraRescueTray.ps1" />
+          <File Source="kirrarescue.ico" />
+          <File Source="..\..\app.py" />
+          <File Source="..\..\recovery.py" />
+          <File Source="..\..\windows_engine.py" />
+          <File Source="..\..\preinstall.py" /><File Source="..\..\preinstall_images.py" /><File Source="..\..\preinstall_drivers.py" /><File Source="..\..\preinstall_kirraapps.py" /><File Source="..\..\preinstall_essential8.py" /><File Source="..\..\preinstall_kirrasecure.py" /><File Source="..\..\image_restore.py" />
+          <File Source="..\..\browse_sources.py" /><File Source="..\..\windows_iso.py" />
+          <File Source="..\..\portable_package.py" /><File Source="..\..\storage_module.py" />
+          <File Source="..\..\VERSION" />
+          <File Source="..\..\LICENSE" />
+        </Component>
+        <Directory Id="AssetsDir" Name="assets">
+          <Component Id="AssetFiles" Guid="7c4e2a91-3b6d-4f08-9e51-2a91c4e73b71">
+            <File Source="..\..\assets\icon.png" /><File Source="..\..\assets\boot-icon.png" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="DataDir" Name="KirraRescue">
+        <Component Id="DataFolder" Guid="7c4e2a91-3b6d-4f08-9e51-2a91c4e73b72">
+          <CreateFolder><Permission User="Users" GenericAll="yes" /></CreateFolder>
+        </Component>
+      </Directory>
+    </StandardDirectory>
+    <Component Id="TrayAutostart" Guid="7c4e2a91-3b6d-4f08-9e51-2a91c4e73b73">
+      <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run"
+                     Name="KirraRescueTray" Type="string"
+                     Value="powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File &quot;[INSTALLDIR]KirraRescueTray.ps1&quot;" />
+    </Component>
+    <StandardDirectory Id="ProgramMenuFolder"><Directory Id="MenuDir" Name="KirraRescue">
+      <Component Id="MenuShortcut" Guid="7c4e2a91-3b6d-4f08-9e51-2a91c4e73b74">
+        <Shortcut Id="TrayShortcut" Name="KirraRescue" Target="[SystemFolder]WindowsPowerShell\v1.0\powershell.exe" Arguments="-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File &quot;[INSTALLDIR]KirraRescueTray.ps1&quot;" WorkingDirectory="INSTALLDIR" Icon="KirraRescueIcon" />
+        <RemoveFolder Id="RemoveMenuDir" On="uninstall" /><RegistryValue Root="HKCU" Key="Software\KirraSyncAU\KirraRescue" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+      </Component></Directory></StandardDirectory>
+    <Feature Id="Main" Title="KirraRescue" Level="1">
+      <ComponentRef Id="TrayFiles" /><ComponentRef Id="AssetFiles" />
+      <ComponentRef Id="DataFolder" /><ComponentRef Id="TrayAutostart" /><ComponentRef Id="MenuShortcut" />
+    </Feature>
+  </Package>
+</Wix>

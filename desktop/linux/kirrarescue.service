@@ -1,0 +1,10 @@
+[Unit]
+Description=KirraRescue storage rescue (user service)
+After=network-online.target
+[Service]
+Type=simple
+Environment=KIRRARESCUE_DATA=%h/.local/share/kirrarescue
+ExecStart=/usr/bin/python3 /opt/kirrarescue/app.py --port 8772
+Restart=on-failure
+[Install]
+WantedBy=default.target

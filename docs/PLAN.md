@@ -14,7 +14,7 @@ open-source tools are credited and used unmodified where possible.
    ZFS/Btrfs managers, system-disk protection, and now health +
    imaging/clone.
 2. **KirraRescue** (this repo) is the bootable live ISO: it packages
-   KirraDisk in rescue mode, boots BIOS + UEFI on amd64 and i386, runs
+   KirraDisk in rescue mode, boots BIOS + UEFI on amd64 (64-bit only; KirraNAS i386 is the sole 32-bit exception), runs
    from RAM/USB, does not auto-mount disks, and opens the same graphical
    UI locally or over the LAN.
 3. KirraNAS bundles KirraDisk; KirraRescue is the standalone rescue
@@ -32,7 +32,7 @@ open-source tools are credited and used unmodified where possible.
 - **Phase 3 — Recovery:** lost partition, deleted/formatted/RAW
   recovery, carving with preview, RAID virtual reconstruction,
   recovery reports.
-- **Phase 4 — Boot + rescue ISO (this repo):** BIOS/UEFI amd64+i386
+- **Phase 4 — Boot + rescue ISO (this repo):** BIOS/UEFI amd64 only
   ISO, GRUB/EFI/MBR repair, USB creator, RAM mode, LAN UI.
 - **Phase 5 — Forensics:** case management, write-block acquisition,
   hashes/chain of custody, timeline/artefacts, signed reports.
@@ -55,10 +55,8 @@ open-source tools are credited and used unmodified where possible.
   operation; no silent long jobs.
 - Normal-user mode hides sector editor/raw commands; Expert mode is
   explicit and audit-logged.
-- 64-bit is the full base. The 32-bit rescue ISO gets health,
-  partition, imaging/clone, boot repair and basic recovery the hardware
-  can handle, with a warning/disclaimer for heavy carving, forensics
-  and large-image compression.
+- 64-bit only (Rasel, 30 Dec 2026). No i386 Rescue ISO; KirraNAS i386
+  is the sole 32-bit exception. Rescue ISO future amd64 on hub5.
 
 ## Honest wording
 
