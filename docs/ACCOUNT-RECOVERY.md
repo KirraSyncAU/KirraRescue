@@ -1,40 +1,26 @@
-# Account recovery — forgot admin password (all Kirra apps)
+# Account & password recovery — KirraRescue
 
-**No backdoor. No default password.** If a network stranger could reset
-your admin, so could anyone. Recovery needs one of these proofs:
+Password recovery is built into KirraRescue. There is **no backdoor and no default/master password** — recovery only works through something you set up or physical access to your own machine.
 
-| # | Proof | How |
-|---|-------|-----|
-| 1 | **Recovery / backup code** | 10 one-use codes generated at first setup, shown **once**, stored only as salted hashes. Login → Forgot password → enter code + new password. New codes are issued, old ones die. |
-| 2 | **2FA authenticator (TOTP)** | Enable in Settings → Account security. Forgot password + authenticator code = reset. Lost phone → use a backup code (same 10 codes). |
-| 3 | **KirraNAS admin (SSO)** | App installed from KirraNAS: NAS admin resets the app user (`POST /api/admin-reset-sso`, integration token). One-time temporary password shown once to the NAS admin; user must change at login. |
-| 4 | **Physical access — console/SSH** | Root on the host is proof. `python3 app.py --reset-admin <user>` (Proxmox: `pct exec <ctid> -- bash`, then same command in the app folder). Prints new recovery codes once. |
-| 5 | **Physical access — reset file USB/share** | From console: `python3 app.py --create-reset-file <user> --reset-dir /media/usb` writes `KIRRA-ADMIN-RESET.txt` (one-use token, hashed in config, **expires 15 min**). Plug/share it back → Forgot password → tick “Reset file on USB/share” → new password. External drive access works the same: mount the disk on another machine, run the console command against its data folder, or drop the reset file in the app data `reset-inbox/` folder. |
-| 6 | **First-setup wizard again** | Console only: `python3 app.py --enable-first-setup` clears users and re-opens setup. Never enabled from the web. |
+## Set it up before you need it
 
-**Nothing set up + no physical access = no reset.** That is deliberate.
-Keep recovery codes in a password manager / printed in a safe place.
+- At first setup, save the **10 one-use recovery codes** shown once in the in-app modal: copy, download or print them, store them securely, and tick “I have saved these recovery codes” to continue.
+- Turn on **two-factor authentication (TOTP)** in Settings → Account security and save the backup codes.
+- Every password field has show/hide (👁), a live strength meter, and Essential Eight guidance: use a long, unique passphrase.
 
-## Safety
-- Codes/tokens: shown once, salted-hash storage, one-use, reset token 15-min expiry.
-- Lockout: 5 failures → 15 min lock, doubling (cap 4 h), for login and reset.
-- Every reset/failure/lockout is audit-logged (Log Viewer / journal) with method + actor.
-- After any reset: all sessions cleared, new recovery codes issued.
-- 2FA disable needs current password + a valid 2FA/backup code.
+## If you forget the admin password
 
-## Per app
-- **KirraRescue / KirraDeploy / OEM Builder**: implemented (setup codes,
-  Forgot password, Settings → Account security, console commands above).
-- **KirraSecure**: no own login — Windows admin (UAC) controls the agent;
-  server policy token is reset/rotated from KirraWatch. Forgot Windows
-  admin = Windows recovery, KirraSecure adds no backdoor.
-- **KirraNAS**: same standard — NAS admin recovery codes + TOTP at setup,
-  console/SSH reset, reset file on USB/share, first-setup only from
-  console; NAS admin can then reset any app user via SSO (row 3).
-  NAS-side implementation is Workshop work; apps already accept it.
-- **Windows local admin (Pre-Install)**: temporary password must-change
-  at first login; forgot it = another admin / LAPS / Intune / physical
-  Windows recovery — not a Kirra backdoor.
+1. **Recovery code** — sign-in screen → **Forgot password** → enter a recovery code → set a new password. New recovery codes are issued and the old set stops working.
+2. **2FA / backup code** — a valid TOTP or backup code can reset the password; a lost phone is covered by backup codes, then set up 2FA again.
+3. **KirraNAS SSO admin reset** — if this app is connected to KirraNAS, a NAS admin can reset it from the NAS portal (temporary password, must change at next sign-in).
+4. **Local console / SSH reset** — with console or SSH access to your own machine, use the app's `--reset-admin` console command (see Help → Account security in the app).
+5. **USB / share reset file** — from the console, create a timed (15-minute), one-use reset file on a USB drive or share you control, then use it at the sign-in screen.
+6. **Nothing set up and no physical access = no reset, by design.** That is what stops anyone else getting in.
 
-Concept/founder/project management: Rasel Mahmud. Developers: Ashi,
-Arizrah. MIT. KirraSyncAU@gmail.com
+## Protection
+
+- Failed sign-ins trigger lockout (cooling-off that grows with repeated failures).
+- Resets clear existing sessions and are audit-logged in the Log Viewer (who, when, which method — never the password or codes).
+- Never share recovery codes in chat, screenshots or email. If codes are ever shown to anyone, regenerate them immediately in Settings → Account security.
+
+*Security first: KirraRescue follows the KirraSyncAU Build SOP, aligned with the ACSC Essential Eight — secure sign-in, MFA, restricted admin privileges, patching, backups and audit logging (design standard, not formal ACSC certification).*
